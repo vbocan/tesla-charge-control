@@ -211,6 +211,7 @@ type Charger struct {
 	guardPeakA    int       // the most the wall connector measured the car drawing this session, A
 	guardTouched  bool      // the guard changed the car's current setting this session
 	guardStopped  bool      // the guard stopped the car (overload or outage) and restarts it when allowed
+	guardStopSeen bool      // the wall connector has shown the car stopped since the guard stopped it
 	guardResumeAt time.Time // when the guard first tried to restart the car; zero if it hasn't
 
 	// Wake tracking: send a proactive BLE wake when entering StateStarting so

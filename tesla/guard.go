@@ -24,7 +24,9 @@ import (
 //   - it stops the car only when even the minimum current would overload the
 //     inverter, or when the grid is down (see outage.go);
 //   - a charge it stopped, it restarts once that is safe again, because the car
-//     would not resume by itself; a charge the car ended itself is left alone;
+//     would not resume by itself; a charge the car ended itself is left alone.
+//     A stop counts as done only once the wall connector shows the car stopped:
+//     until then it is re-sent, and the restart hold-off starts from then;
 //   - when the session ends it puts the car's own current setting back: the car
 //     keeps the setting and plans its next scheduled charge with it.
 // Without inverter data it does nothing (see outage.go). It needs the wall
@@ -49,6 +51,16 @@ func (c *Charger) evalIdle(data deye.InverterData, carW int) {
 	if !c.guardOn() {
 		return
 	}
+	charging := c.twc.IsCharging()
+	if c.guardStopped && !charging && !c.guardStopSeen {
+		// The guard's stop has reached the car. The restart hold-off counts from
+		// now, not from when the stop was asked for: over a bad link that can be
+		// minutes earlier, and the hold-off would be over before the car stopped.
+		c.guardStopSeen = true
+		if !c.overloadPausedAt.IsZero() {
+			c.overloadPausedAt = time.Now()
+		}
+	}
 	if c.paused != PauseNone {
 		// A car that is still charging was handled by enforcePause; one that is
 		// stopped waits for the pause to end.
@@ -56,7 +68,6 @@ func (c *Charger) evalIdle(data deye.InverterData, carW int) {
 		return
 	}
 
-	charging := c.twc.IsCharging()
 	headroom, houseW := c.headroomAmps(data, carW)
 	if c.guarding {
 		c.learnCarSetting(carW)
@@ -64,17 +75,29 @@ func (c *Charger) evalIdle(data deye.InverterData, carW int) {
 
 	if c.guardStopped {
 		c.status = StatusWaiting
-		if charging {
-			// The car is charging again: our restart landed, or it resumed by itself.
-			c.guardStopped = false
-			c.guardResumeAt = time.Time{}
-			c.overloadPausedAt = time.Time{}
-			if c.currentAmps == 0 { // it resumed by itself, at its own setting
-				c.currentAmps = max(c.guardLimit(), minChargeAmps)
-			}
-		} else {
+		switch {
+		case !charging:
 			c.restartStoppedCharge(headroom, houseW)
 			return
+		case !c.guardStopSeen:
+			// The stop hasn't reached the car yet: a BLE command can take seconds,
+			// or minutes of retries over a bad link. Until the wall connector shows
+			// the car stopped, it is still charging on the stop's account, not
+			// resuming, so keep asking. Taking it for a resume would make the stop,
+			// once it lands, look like the car ending its charge, and the guard
+			// would never restart it.
+			c.sendStop()
+			// (A failing stop shows as a BLE error; Evaluate sets that.)
+			c.reason = "Idle — stopping the car's charge for the " + itoa(c.loadLimitW()) + "W load limit (house " + itoa(houseW) + "W)"
+			return
+		}
+		// The car is charging again after it was seen stopped: our restart
+		// landed, or it resumed by itself.
+		c.guardStopped, c.guardStopSeen = false, false
+		c.guardResumeAt = time.Time{}
+		c.overloadPausedAt = time.Time{}
+		if c.currentAmps == 0 { // it resumed by itself, at its own setting
+			c.currentAmps = max(c.guardLimit(), minChargeAmps)
 		}
 	}
 
@@ -237,7 +260,7 @@ func (c *Charger) guardStoppedCharge() {
 		}
 		c.startGuard(carW)
 	}
-	c.guardStopped = true
+	c.guardStopped, c.guardStopSeen = true, false
 	c.guardResumeAt = time.Time{}
 }
 
@@ -265,7 +288,7 @@ func (c *Charger) endGuard() {
 // when the mode changes and the new mode takes over the car's current.
 // Caller holds mu.
 func (c *Charger) clearGuard() {
-	c.guarding, c.guardStopped, c.guardTouched = false, false, false
+	c.guarding, c.guardStopped, c.guardStopSeen, c.guardTouched = false, false, false, false
 	c.guardCeiling, c.guardPeakA = 0, 0
 	c.guardResumeAt = time.Time{}
 }

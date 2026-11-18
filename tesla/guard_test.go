@@ -1,6 +1,7 @@
 package tesla
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +173,65 @@ func TestIdleGuardStopsForOverloadAndRestarts(t *testing.T) {
 	}
 }
 
+// Over a bad link the guard's stop can take minutes to reach the car, and the
+// wall connector shows the car charging until it does. That is not the car
+// resuming: the guard must keep asking for the stop, and once the car stops,
+// restart it after the hold-off, not take the stop for the car ending its
+// charge (which left the car stopped all night on 2026-11-18).
+func TestIdleGuardWaitsForASlowStop(t *testing.T) {
+	c, sink := newGuardCharger(t)
+	sink.setErr(errors.New("BLE connect for ChargeStop: context deadline exceeded"))
+	c.twc = chargingTWC(10)
+
+	c.Evaluate(house(5000 + 10*230))
+	if got, want := sink.next(t), (bleOp{kind: opStop, urgent: true}); got != want {
+		t.Fatalf("queued %v, want %v", got, want)
+	}
+	waitFor(t, "the failure to come back", func() bool { return c.recentBLEError() != nil })
+
+	// The stop failed and the car still charges: the stop is asked for again.
+	c.Evaluate(house(5000 + 10*230))
+	if got, want := sink.next(t), (bleOp{kind: opStop, urgent: true}); got != want {
+		t.Fatalf("queued %v, want %v", got, want)
+	}
+	if !c.guarding || !c.guardStopped {
+		t.Fatal("a stop that hasn't landed was taken for the car resuming")
+	}
+	if s := c.GetStatus(); s.Status != StatusError {
+		t.Errorf("status %q, want the failing stop shown as an error", s.Status)
+	}
+
+	// The next stop lands, but the wall connector still shows the contactor
+	// closed for a cycle. The repeat stop is suppressed by the queue.
+	sink.setErr(nil)
+	c.Evaluate(house(5000 + 10*230))
+	sink.next(t)
+	c.Evaluate(house(5000 + 10*230))
+	sink.none(t)
+	if !c.guardStopped {
+		t.Fatal("the contactor still closed after the stop was taken for the car resuming")
+	}
+
+	// Now the car is seen stopped. The hold-off counts from here, even though
+	// the stop was first asked for long ago.
+	c.overloadPausedAt = time.Now().Add(-10 * time.Minute)
+	c.twc = pluggedTWC()
+	c.Evaluate(house(300))
+	sink.none(t)
+	if !c.guarding || !c.guardStopped {
+		t.Fatal("the guard's own stop was taken for the car ending its charge")
+	}
+	if r := c.GetStatus().Reason; !strings.Contains(r, "restarting in") {
+		t.Errorf("reason %q should count down to the restart", r)
+	}
+
+	c.overloadPausedAt = time.Now().Add(-maxResumeHoldoff - time.Second)
+	c.Evaluate(house(300))
+	if got, want := sink.next(t), (bleOp{kind: opStart, amps: 10}); got != want {
+		t.Fatalf("queued %v, want %v", got, want)
+	}
+}
+
 // A car that never picks the charge back up is left alone after a while.
 func TestIdleGuardGivesUpARestartTheCarRefuses(t *testing.T) {
 	c, sink := newGuardCharger(t)
@@ -180,6 +240,8 @@ func TestIdleGuardGivesUpARestartTheCarRefuses(t *testing.T) {
 	sink.next(t) // the stop
 
 	c.twc = pluggedTWC()
+	c.Evaluate(house(300)) // the car is seen stopped; the hold-off runs
+	sink.none(t)
 	c.overloadPausedAt = time.Now().Add(-maxResumeHoldoff - time.Second)
 	c.Evaluate(house(300))
 	sink.next(t) // the start
@@ -200,6 +262,8 @@ func TestIdleGuardStopsRestartingAFullCar(t *testing.T) {
 	sink.next(t) // the stop
 
 	c.twc = pluggedTWC()
+	c.Evaluate(house(300)) // the car is seen stopped; the hold-off runs
+	sink.none(t)
 	c.overloadPausedAt = time.Now().Add(-maxResumeHoldoff - time.Second)
 	sink.setErr(ErrChargeComplete)
 	c.Evaluate(house(300))
