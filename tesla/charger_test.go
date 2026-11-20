@@ -713,3 +713,28 @@ func TestDryRunStartRefusesAFullCar(t *testing.T) {
 		t.Errorf("car with room: StartCharging error %v, want nil", err)
 	}
 }
+
+// A connect that runs out of time while the car keeps refusing for lack of a
+// free Bluetooth slot is reported as slot-full, not as a car out of range.
+func TestSlotFullTimeoutKeepsItsCause(t *testing.T) {
+	slotErr := errors.New("the vehicle is already connected to the maximum number of BLE devices")
+	err := fmt.Errorf("BLE connect for GetState(charge): %w", withSlotCause(context.DeadlineExceeded, slotErr))
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%v no longer wraps the deadline", err)
+	}
+	if !isCarSlotFullError(err) {
+		t.Errorf("%v is not recognised as slot-full", err)
+	}
+	if r := bleErrorReason(err); !strings.Contains(r, "Bluetooth connections are all taken") {
+		t.Errorf("reason %q, want the slots-full explanation", r)
+	}
+
+	// Without a slot-full answer, a timeout still reads as asleep or out of range.
+	plain := withSlotCause(context.DeadlineExceeded, nil)
+	if isCarSlotFullError(plain) {
+		t.Errorf("%v taken for slot-full", plain)
+	}
+	if r := bleErrorReason(plain); !strings.Contains(r, "asleep or out of BLE range") {
+		t.Errorf("reason %q, want the asleep/out-of-range explanation", r)
+	}
+}

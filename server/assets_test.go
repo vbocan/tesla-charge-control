@@ -93,6 +93,20 @@ func TestVehicleCardSaysTheCarMayBeAsleep(t *testing.T) {
 	}
 }
 
+// When the car turns the Pi away because its Bluetooth connections are taken
+// (tesla.VehicleStatus.BLESlotsFull), the card says so instead of guessing.
+func TestVehicleCardSaysTheCarsSlotsAreFull(t *testing.T) {
+	js, err := staticFS.ReadFile("web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ble_slots_full", "Bluetooth connections are all taken"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("app.js does not contain %q", want)
+		}
+	}
+}
+
 // The wall connector box shows the lifetime total the server sends (tesla.TWCStatus).
 func TestWallConnectorBoxShowsTheLifetimeTotal(t *testing.T) {
 	js, err := staticFS.ReadFile("web/app.js")

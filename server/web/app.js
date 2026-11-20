@@ -528,6 +528,10 @@ function twcSeesCar(twc) {
   return !!(twc && twc.online && twc.vehicle_connected);
 }
 
+// The car answers, but turns the Pi away: every Bluetooth connection it allows
+// is taken, usually by a phone or watch set up as a key that is within range.
+const SLOTS_FULL_NOTE = "The car's Bluetooth connections are all taken by other devices, likely a phone or watch key nearby. Turn Bluetooth off on one of them, then tap Refresh.";
+
 // Short description of what the wall connector says the car is doing.
 function twcCarActivity(twc) {
   const w = twc.actual_power_w || 0;
@@ -560,7 +564,10 @@ function updateVehicle(v, twc) {
     }
     const staleEl = document.getElementById('socStale');
     if (staleEl) {
-      if (unreachable) {
+      if (unreachable && v && v.ble_slots_full) {
+        staleEl.style.display = '';
+        staleEl.textContent = SLOTS_FULL_NOTE + ' The wall connector shows it ' + twcCarActivity(twc) + '.';
+      } else if (unreachable) {
         staleEl.style.display = '';
         staleEl.textContent = 'Car may be asleep or out of Bluetooth range — the wall connector shows it ' + twcCarActivity(twc) + '. Checked only now and then while parked: woke it? Tap Refresh.';
       } else {
@@ -635,7 +642,8 @@ function updateVehicle(v, twc) {
   if (staleEl) {
     if (!fresh) {
       staleEl.style.display = '';
-      staleEl.textContent = 'Updated ' + fmtAgo(age) + ' ago';
+      staleEl.textContent = 'Updated ' + fmtAgo(age) + ' ago' +
+        (v.ble_slots_full ? '. ' + SLOTS_FULL_NOTE : '');
     } else {
       staleEl.style.display = 'none';
     }

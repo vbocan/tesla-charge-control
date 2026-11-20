@@ -23,6 +23,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/teslamotors/vehicle-command/pkg/cache"
@@ -114,6 +115,10 @@ type BLEClient struct {
 	slotFullUntil time.Time  // suppress BLE attempts until this time (after slot-full)
 	pairing       bool       // when true, normal commands return a "paused for pairing" error
 
+	// slotsFull is read by the status path, which must not wait on mu while a
+	// connection attempt holds it.
+	slotsFull atomic.Bool
+
 	// Low-priority work registers a cancel func here so a control command can
 	// abort it instead of queueing behind it on mu. Guarded by bgMu, not mu,
 	// because the whole point is to reach them while mu is held.
@@ -180,16 +185,26 @@ func NewBLEClient(dryRun bool, vin string, keyFile string, privateKey protocol.E
 }
 
 // dialBLE opens a BLE connection to the car, retrying with backoff if the
-// car's peer table is currently full.
+// car's peer table is currently full. It records whether the car turned the
+// Pi away for lack of a free slot, for SlotsFull.
 func (b *BLEClient) dialBLE(ctx context.Context, op string) (*ble.Connection, error) {
-	var lastErr error
-	for attempt := 0; attempt <= bleMaxSlotRetries; attempt++ {
+	conn, err := b.dialBLEOnce(ctx, op)
+	b.slotsFull.Store(isCarSlotFullError(err))
+	return conn, err
+}
+
+func (b *BLEClient) dialBLEOnce(ctx context.Context, op string) (*ble.Connection, error) {
+	var slotErr error // the car's last "no free slot" answer during this dial
+	for attempt := 0; ; attempt++ {
 		conn, err := ble.NewConnection(ctx, b.vin)
 		if err == nil {
 			return conn, nil
 		}
-		lastErr = err
-		if !isCarSlotFullError(err) || attempt == bleMaxSlotRetries {
+		if !isCarSlotFullError(err) {
+			return nil, withSlotCause(err, slotErr)
+		}
+		slotErr = err
+		if attempt == bleMaxSlotRetries {
 			return nil, err
 		}
 		delay := bleSlotRetryDelay * time.Duration(attempt+1)
@@ -197,11 +212,27 @@ func (b *BLEClient) dialBLE(ctx context.Context, op string) (*ble.Connection, er
 			op, delay, attempt+1, bleMaxSlotRetries)
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, withSlotCause(ctx.Err(), slotErr)
 		case <-time.After(delay):
 		}
 	}
-	return nil, lastErr
+}
+
+// withSlotCause keeps the real reason when the time ran out while the car kept
+// refusing for lack of a free slot: the timeout is only the symptom.
+func withSlotCause(err, slotErr error) error {
+	if slotErr != nil && errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%w: %v", err, slotErr)
+	}
+	return err
+}
+
+// SlotsFull reports whether the car's last answer to a connection attempt was
+// that all its Bluetooth connections are taken, typically by phone or watch
+// keys nearby. It is cleared by the next attempt that connects or fails for
+// another reason.
+func (b *BLEClient) SlotsFull() bool {
+	return b.slotsFull.Load()
 }
 
 // sendCommand connects to the car via BLE, starts an authenticated session,

@@ -131,6 +131,9 @@ type VehicleStatus struct {
 	ChargeEnergyAdded  float64 `json:"charge_energy_added_kwh"`
 	BatteryRangeKm     float64 `json:"battery_range_km"`
 	AgeS               int     `json:"age_s"` // seconds since the reading was taken
+	// BLESlotsFull is set, reading or not, while the car turns the Pi away
+	// because all its Bluetooth connections are taken by other devices.
+	BLESlotsFull bool `json:"ble_slots_full"`
 }
 
 // Charger is the charging state machine. It evaluates inverter data each cycle
@@ -421,6 +424,7 @@ func (c *Charger) GetStatus() Status {
 		}
 	}
 	c.chargeMu.RUnlock()
+	s.Vehicle.BLESlotsFull = c.ble != nil && c.ble.SlotsFull()
 	return s
 }
 
@@ -1497,6 +1501,9 @@ func (c *Charger) takeStartFull() bool {
 // bleErrorReason returns a user-friendly error message for BLE failures.
 func bleErrorReason(err error) string {
 	msg := err.Error()
+	if isCarSlotFullError(err) || strings.Contains(msg, "slot-full cooldown") {
+		return "Car not reachable — its Bluetooth connections are all taken by other devices (a phone or watch key nearby)"
+	}
 	if strings.Contains(msg, "listner timed out") || strings.Contains(msg, "context deadline") {
 		return "Car not reachable — may be asleep or out of BLE range"
 	}
