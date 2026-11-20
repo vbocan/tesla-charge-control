@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/vbocan/tesla-charge-control/deye"
@@ -240,6 +241,7 @@ type Charger struct {
 	ampsSetAt      time.Time     // when the Pi last asked the car for a charging current (see carSetting)
 	lastSoCAttempt time.Time     // when a SoC read was last attempted (success or fail), for pacing
 	socRefresh     chan struct{} // user asked for a read now; see RefreshSoC
+	socUserAsked   atomic.Bool   // the pending refresh came from the user; see UserRefreshSoC
 }
 
 type pwrSample struct {
@@ -1219,6 +1221,9 @@ func (c *Charger) RunSoCPoller(ctx context.Context) {
 		case <-c.socRefresh:
 			forced = true
 		}
+		// Taken with the request it came with, so a tap that finds no car
+		// connected doesn't linger and lift the pause for a later read.
+		userAsked := forced && c.socUserAsked.Swap(false)
 		// Decide whether a car is present and whether it's charging. With a
 		// TWC we know for sure; without one, fall back to "any active mode".
 		connected, charging := true, false
@@ -1261,7 +1266,7 @@ func (c *Charger) RunSoCPoller(ctx context.Context) {
 		c.lastSoCAttempt = time.Now()
 		c.chargeMu.Unlock()
 
-		switch err := c.pollChargeState(); {
+		switch err := c.pollChargeState(userAsked); {
 		case err == nil:
 			failStreak = 0
 		case errors.Is(err, ErrPreempted):
@@ -1288,10 +1293,20 @@ func (c *Charger) RefreshSoC() {
 	}
 }
 
+// UserRefreshSoC is RefreshSoC for a person tapping Refresh. Their read also
+// skips the pause that follows a slot-full refusal: that pause keeps the Pi's
+// own background reads from hammering the car, but someone who has just freed
+// a slot (turned a phone's Bluetooth off) wants the read now.
+func (c *Charger) UserRefreshSoC() {
+	c.socUserAsked.Store(true)
+	c.RefreshSoC()
+}
+
 // pollChargeState performs one BLE SoC read and caches the result. The BLE
 // round-trip happens outside any lock; only the cache write is guarded.
-func (c *Charger) pollChargeState() error {
-	cs, err := c.ble.ReadChargeState()
+// userAsked lets the read skip the slot-full pause (see UserRefreshSoC).
+func (c *Charger) pollChargeState(userAsked bool) error {
+	cs, err := c.ble.ReadChargeState(userAsked)
 	if err != nil {
 		return err
 	}

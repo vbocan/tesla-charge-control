@@ -374,7 +374,7 @@ func (s *server) handleTeslaRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[AUDIT] %s asked for a car battery read", who(r))
-	s.charger.RefreshSoC()
+	s.charger.UserRefreshSoC()
 	w.WriteHeader(http.StatusAccepted)
 }
 

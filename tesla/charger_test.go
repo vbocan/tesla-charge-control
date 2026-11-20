@@ -738,3 +738,31 @@ func TestSlotFullTimeoutKeepsItsCause(t *testing.T) {
 		t.Errorf("reason %q, want the asleep/out-of-range explanation", r)
 	}
 }
+
+// The slot-full cooldown holds back the Pi's own background reads, but not a
+// read someone asked for by tapping Refresh, nor an urgent control command.
+func TestSlotFullCooldownLetsAUserReadThrough(t *testing.T) {
+	b := NewBLEClient(true, "", "", nil, nil)
+	b.slotFullUntil = time.Now().Add(time.Minute)
+	if err := b.cooldownErr("GetState(charge)", bleCall{budget: backgroundBudget}); err == nil {
+		t.Error("a background read went ahead during the cooldown")
+	}
+	if err := b.cooldownErr("GetState(charge)", bleCall{budget: backgroundBudget, urgent: true}); err != nil {
+		t.Errorf("a read the user asked for was held back: %v", err)
+	}
+}
+
+// A Refresh tap marks only the read it asks for; the guard's own refreshes
+// leave the cooldown in force.
+func TestUserRefreshMarksTheRequest(t *testing.T) {
+	c, _ := newTestCharger(t, ModeIdle)
+	c.RefreshSoC()
+	if c.socUserAsked.Load() {
+		t.Error("a refresh the guard asked for was taken as the user's")
+	}
+	<-c.socRefresh
+	c.UserRefreshSoC()
+	if !c.socUserAsked.Load() || len(c.socRefresh) != 1 {
+		t.Error("a Refresh tap did not queue a read marked as the user's")
+	}
+}

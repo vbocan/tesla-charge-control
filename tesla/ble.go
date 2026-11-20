@@ -150,7 +150,8 @@ type bleCall struct {
 	budget bleBudget
 	// urgent commands bypass the slot-full cooldown: that cooldown exists to stop
 	// background probing from filling the car's peer table, but a command that
-	// reduces or stops the charge must still be attempted.
+	// reduces or stops the charge must still be attempted, and so must a read
+	// someone asked for.
 	urgent bool
 }
 
@@ -235,6 +236,16 @@ func (b *BLEClient) SlotsFull() bool {
 	return b.slotsFull.Load()
 }
 
+// cooldownErr refuses a call during the slot-full cooldown, unless it is
+// urgent. Called with mu held.
+func (b *BLEClient) cooldownErr(name string, call bleCall) error {
+	if remaining := time.Until(b.slotFullUntil); remaining > 0 && !call.urgent {
+		return fmt.Errorf("BLE connect for %s: slot-full cooldown — %s remaining",
+			name, remaining.Round(time.Second))
+	}
+	return nil
+}
+
 // sendCommand connects to the car via BLE, starts an authenticated session,
 // executes the command function, and disconnects. The session cache reduces
 // handshake overhead on subsequent commands.
@@ -250,9 +261,8 @@ func (b *BLEClient) sendCommand(parent context.Context, name string, call bleCal
 	if b.pairing {
 		return fmt.Errorf("BLE connect for %s: paused — pairing in progress", name)
 	}
-	if remaining := time.Until(b.slotFullUntil); remaining > 0 && !call.urgent {
-		return fmt.Errorf("BLE connect for %s: slot-full cooldown — %s remaining",
-			name, remaining.Round(time.Second))
+	if err := b.cooldownErr(name, call); err != nil {
+		return err
 	}
 
 	connectCtx, connectCancel := context.WithTimeout(parent, call.budget.connect)
@@ -513,7 +523,10 @@ type VehicleChargeState struct {
 //
 // Runs as preemptible background work: a control command (see
 // PreemptBackground) aborts it and ReadChargeState returns ErrPreempted.
-func (b *BLEClient) ReadChargeState() (*VehicleChargeState, error) {
+//
+// userAsked marks a read someone asked for: it is attempted even during the
+// slot-full cooldown.
+func (b *BLEClient) ReadChargeState(userAsked bool) (*VehicleChargeState, error) {
 	if b.dryRun {
 		if b.dryRunState != nil {
 			return b.dryRunState(), nil
@@ -537,7 +550,7 @@ func (b *BLEClient) ReadChargeState() (*VehicleChargeState, error) {
 	b.bgMu.Unlock()
 
 	var out *VehicleChargeState
-	err := b.sendCommand(ctx, "GetState(charge)", bleCall{budget: backgroundBudget},
+	err := b.sendCommand(ctx, "GetState(charge)", bleCall{budget: backgroundBudget, urgent: userAsked},
 		func(ctx context.Context, v *vehicle.Vehicle) error {
 			data, err := v.GetState(ctx, vehicle.StateCategoryCharge)
 			if err != nil {
