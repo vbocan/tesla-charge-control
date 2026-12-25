@@ -103,7 +103,11 @@ ssh "$RPI_HOST" "docker load < $REMOTE_DIR/$TAR && rm $REMOTE_DIR/$TAR"
 # --- 5. Restart -------------------------------------------------------------
 echo
 yellow "[5/5] Restarting the containers..."
-ssh "$RPI_HOST" "cd $REMOTE_DIR && docker compose up -d --remove-orphans"
+# Compose does not notice a changed config.yaml or Caddyfile, so recreate what
+# reads them. The tunnel stays up.
+recreate="deye-monitor"
+if [[ -n "$domain" ]] && ! $tunnel; then recreate+=" caddy"; fi
+ssh "$RPI_HOST" "cd $REMOTE_DIR && docker compose up -d --force-recreate $recreate && docker compose up -d --remove-orphans"
 
 host="$(ssh -G "$RPI_HOST" 2>/dev/null | awk '/^hostname /{print $2; exit}')"
 host="${host:-${RPI_HOST#*@}}"

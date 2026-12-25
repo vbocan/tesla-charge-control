@@ -131,7 +131,7 @@ The script:
 1. cross-builds the `linux/arm64` image with buildx (it creates a `multiarch` builder the first time; on Linux you may need QEMU: `docker run --privileged --rm tonistiigi/binfmt --install arm64`);
 2. checks the Pi, and refuses to continue if a Cloudflare tunnel is enabled but its token is missing;
 3. copies the image, `config.yaml` and the right compose file to `/opt/deye-monitor` (base, Caddy or tunnel, depending on your config);
-4. loads the image and runs `docker compose up -d --remove-orphans`.
+4. loads the image and recreates the app container, so a changed `config.yaml` always takes effect (Caddy too, when it is used; the tunnel stays up).
 
 Open `http://teslapi:8080`. You should see live inverter data within a few seconds.
 

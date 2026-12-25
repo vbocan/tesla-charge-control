@@ -144,7 +144,11 @@ ssh $RpiHost "docker load < $RemoteDir/$TarFile"
 # --- Step 5: Restart container ---
 Write-Host ""
 Write-Host "[5/5] Restarting container..." -ForegroundColor Yellow
-ssh $RpiHost "cd $RemoteDir && docker compose up -d --remove-orphans"
+# Compose does not notice a changed config.yaml or Caddyfile, so recreate what
+# reads them. The tunnel stays up.
+$recreate = "deye-monitor"
+if ($domain -and -not $tunnel) { $recreate += " caddy" }
+ssh $RpiHost "cd $RemoteDir && docker compose up -d --force-recreate $recreate && docker compose up -d --remove-orphans"
 
 Pop-Location
 
