@@ -568,7 +568,9 @@ const VIEWS = {
 };
 const want = { ...HOME_VIEW, target: HOME_VIEW.target.clone() };
 const cam = { ...HOME_VIEW, target: HOME_VIEW.target.clone() };
-let focused = null, close = false, away = false, spin = false, spinVel = 0;
+let focused = null, close = false, away = false, spin = false, spinVel = 0, usedAt = 0;
+const RETURN_AFTER = 8000;                         // ms without a touch before the view goes back
+const used = () => { usedAt = performance.now(); };
 
 function goTo(v, name) {
   // Turn the short way round.
@@ -576,8 +578,9 @@ function goTo(v, name) {
   want.az = v.az + turns; want.el = v.el; want.zoom = v.zoom; want.target.copy(v.target);
   focused = name;
   spinVel = 0;
+  used();
 }
-// Only the viewer moves the view. Once it has left the start, the page offers the way back.
+// Once the view has left the start, the page offers the way back.
 function checkAway() {
   const turn = Math.abs(Math.sin((want.az - HOME_VIEW.az) / 2)) * 2;
   const now = focused !== null || turn > .05 || Math.abs(want.el - HOME_VIEW.el) > .05 || Math.abs(want.zoom - HOME_VIEW.zoom) > .05;
@@ -585,7 +588,7 @@ function checkAway() {
   away = now;
   stage.dispatchEvent(new CustomEvent('viewchange', { detail: { away } }));
 }
-const zoomBy = k => { want.zoom = clamp(want.zoom * k, .7, 6); };
+const zoomBy = k => { want.zoom = clamp(want.zoom * k, .7, 6); used(); };
 
 const story = stage.querySelector('.story');
 let size = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0, air: 0, storyRight: 0, storyBottom: 0 };
@@ -653,6 +656,7 @@ canvas.addEventListener('pointermove', e => {
 });
 const release = e => {
   if (!pointers.delete(e.pointerId)) return;
+  used();
   pinch = 0;
   if (!pointers.size) stage.classList.remove('dragging');
 };
@@ -675,6 +679,7 @@ canvas.addEventListener('keydown', e => {
   }[e.key];
   if (!act) return;
   e.preventDefault();
+  used();
   act();
 });
 
@@ -798,6 +803,8 @@ function frame(now) {
     if (spin && !still) want.az += dt * .12;
   }
   checkAway();
+  // Left alone, it goes back by itself; not under a finger, nor while it is set to turn.
+  if (away && !pointers.size && !spin && performance.now() - usedAt > RETURN_AFTER) goTo(HOME_VIEW, null);
   const ease = still ? 1 : 1 - Math.exp(-dt * (pointers.size ? 18 : 4.2));
   for (const k of ['az', 'el', 'zoom']) cam[k] = mix(cam[k], want[k], ease);
   cam.target.lerp(want.target, ease);
@@ -856,7 +863,7 @@ window.EnergyScene = {
   update,
   reset: () => goTo(HOME_VIEW, null),
   zoom: zoomBy,
-  setSpin(on) { spin = on; },
+  setSpin(on) { spin = on; used(); },
 };
 setRunning();
 window.dispatchEvent(new Event('energyscene'));
