@@ -70,6 +70,11 @@ Optional Cloudflare Tunnel behind Cloudflare Access, with the app re-verifying t
 
 ## Screenshots
 
+<p align="center">
+<img src="docs/images/house-night.png" width="100%" alt="The 3D house at night: pulses along the wiring show the battery and the grid powering the home and charging the car in the drive"><br>
+<sub><b>The house, live</b>: drag to turn it. Pulses show which way energy flows and thicker lines mean more power; here the battery and the grid charge the car after sunset</sub>
+</p>
+
 <table>
 <tr>
 <td width="50%"><img src="docs/images/modes.png" alt="Car panel: charge, charging current and mode buttons"><p align="center"><sub><b>Car controls</b>: charge, requested vs. actual current, four modes and a plain-language reason</sub></p></td>
