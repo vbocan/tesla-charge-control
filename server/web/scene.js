@@ -489,6 +489,7 @@ function setLight(clock, cloud) {
   M.lampHead.emissiveIntensity = s.glow * 3;
   porch.intensity = s.glow * 9; door.intensity = s.glow * 6; lamp.intensity = s.glow * 26;
   car.setLamps(0);
+  car.setNight(s.glow);
 
   envMat.uniforms.top.value.copy(s.top); envMat.uniforms.low.value.copy(s.low);
   envMat.uniforms.dir.value.copy(dir); envMat.uniforms.glow.value.copy(s.sun).multiplyScalar(night ? .1 : 1);
