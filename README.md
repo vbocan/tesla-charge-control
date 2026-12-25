@@ -16,7 +16,7 @@ A Raspberry Pi watches a Deye hybrid inverter and a Tesla Wall Connector, and dr
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
-  <img alt="The dashboard: live power flow from solar to battery, grid, house and car, with the house load gauge and the car's battery" src="docs/images/dashboard-light.png" width="100%">
+  <img alt="The dashboard: a 3D model of the house with energy moving along its wiring between the solar roof, battery, grid, home and car, next to the car's charge and mode controls" src="docs/images/dashboard-light.png" width="100%">
 </picture>
 
 </div>
@@ -56,7 +56,7 @@ Grid outage → the car stops, so the battery keeps the house running. Inverter 
 Tesla's official [vehicle-command](https://github.com/teslamotors/vehicle-command) protocol, paired as a phone key from the dashboard. Proactive wake-ups, an async newest-wins command queue, back-off on a weak link.
 
 **📊 A dashboard you'll actually look at**<br>
-Animated power flow, live over SSE, dark and light themes, works on a phone. A decision log explains every change; link-health gauges show the last 24 h of the inverter and wall-connector links.
+A 3D model of the house you can turn, with live energy moving along the wiring, lit by the sun's real position. Works on a phone. A decision log explains every change; link-health gauges show the last 24 h of the inverter and wall-connector links.
 
 **🌍 Remote access without open ports**<br>
 Optional Cloudflare Tunnel behind Cloudflare Access, with the app re-verifying the Access token itself. One script sets it all up.
@@ -72,15 +72,15 @@ Optional Cloudflare Tunnel behind Cloudflare Access, with the app re-verifying t
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/modes.png" alt="Charging logic and wall connector cards"><p align="center"><sub><b>Charging logic</b>: commanded vs. actual current, four modes and a plain-language reason</sub></p></td>
-<td width="50%"><img src="docs/images/mobile.png" alt="Dashboard on a phone, dark and light"><p align="center"><sub><b>On your phone</b>: dark and light themes follow the system</sub></p></td>
+<td width="50%"><img src="docs/images/modes.png" alt="Car panel: charge, charging current and mode buttons"><p align="center"><sub><b>Car controls</b>: charge, requested vs. actual current, four modes and a plain-language reason</sub></p></td>
+<td width="50%"><img src="docs/images/mobile.png" alt="Dashboard on a phone, dark and light"><p align="center"><sub><b>On your phone</b>: light by day, dark by night, or fixed to either</sub></p></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/log.png" alt="Charging decision log"><p align="center"><sub><b>Decision log</b>: every change with the surplus and the reason behind it</sub></p></td>
 <td width="50%"><img src="docs/images/link-health.png" alt="Link health gauges"><p align="center"><sub><b>Link health</b>: 24 h success rate, latency and failure reasons</sub></p></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/gauges.png" alt="Battery, grid, solar and inverter gauges"><p align="center"><sub><b>Inverter detail</b>: battery, grid, both PV strings and AC output with live sparklines</sub></p></td>
+<td width="50%"><img src="docs/images/gauges.png" alt="Energy balance now and today, and readings by device"><p align="center"><sub><b>The numbers</b>: where energy comes from and goes, now and today, and every reading by device</sub></p></td>
 <td width="50%"><img src="docs/images/pairing.png" alt="Pairing dialog"><p align="center"><sub><b>One-click pairing</b>: enrol the Pi as a key with your key card</sub></p></td>
 </tr>
 </table>

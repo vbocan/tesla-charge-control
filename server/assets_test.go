@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newIndexServer(t *testing.T) *server {
@@ -46,7 +47,7 @@ func TestDashboardNamesItsAssetsByVersion(t *testing.T) {
 		t.Fatalf("GET /: status %d", w.Code)
 	}
 	body := w.Body.String()
-	for _, ref := range []string{`href="/web/style.css?v=` + s.assetVer + `"`, `src="/web/app.js?v=` + s.assetVer + `"`} {
+	for _, ref := range []string{`href="/web/style.css?v=` + s.assetVer + `"`, `src="/web/app.js?v=` + s.assetVer + `"`, `src="/web/scene.js?v=` + s.assetVer + `"`} {
 		if !strings.Contains(body, ref) {
 			t.Errorf("dashboard does not contain %s", ref)
 		}
@@ -63,6 +64,8 @@ func TestStaticAssetsAreServedWithQueryAndMustRevalidate(t *testing.T) {
 		"/web/style.css?v=abc": "text/css",
 		"/web/app.js?v=abc":    "javascript",
 		"/web/app.js":          "javascript",
+		"/web/scene.js?v=abc":  "javascript",
+		"/web/car.js?v=abc":    "javascript",
 	} {
 		w := lanGet(h, path)
 		if w.Code != http.StatusOK {
@@ -74,6 +77,66 @@ func TestStaticAssetsAreServedWithQueryAndMustRevalidate(t *testing.T) {
 		}
 		if cc := w.Header().Get("Cache-Control"); cc != "no-cache" {
 			t.Errorf("GET %s: Cache-Control = %q, want no-cache", path, cc)
+		}
+	}
+}
+
+// The 3D library is most of the page's weight and its path carries its version,
+// so browsers may keep it. A wrong path must not be remembered.
+func TestVendoredFilesAreCachedForGood(t *testing.T) {
+	js, err := staticFS.ReadFile("web/scene.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`from '\./(vendor/three-[0-9.]+/)three\.module\.min\.js'`).FindStringSubmatch(string(js))
+	if m == nil {
+		t.Fatal("scene.js does not import the vendored three.js by version")
+	}
+	h := newIndexServer(t).routes()
+	// The module pulls in the core file next to it.
+	for _, name := range []string{"three.module.min.js", "three.core.min.js"} {
+		w := lanGet(h, "/web/"+m[1]+name)
+		if w.Code != http.StatusOK || !strings.Contains(w.Header().Get("Content-Type"), "javascript") {
+			t.Errorf("GET %s: status %d, type %q", name, w.Code, w.Header().Get("Content-Type"))
+		}
+		if cc := w.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+			t.Errorf("GET %s: Cache-Control = %q, want immutable", name, cc)
+		}
+	}
+	w := lanGet(h, "/web/vendor/three-0/missing.js")
+	if w.Code != http.StatusNotFound || strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("missing vendor file: status %d, Cache-Control %q", w.Code, w.Header().Get("Cache-Control"))
+	}
+}
+
+// The demo keeps its own time of day, so its sunny afternoon is drawn as one
+// whenever it is started.
+func TestDemoReportsItsOwnClock(t *testing.T) {
+	var inv inverterSource = &demoSim{started: time.Now()}
+	c, ok := inv.(sunClock)
+	if !ok {
+		t.Fatal("the demo house does not implement sunClock")
+	}
+	now, sunrise, sunset := c.SunClock()
+	if now < sunrise || now > sunset || now < demoStartHour || now > demoStartHour+0.1 {
+		t.Errorf("SunClock = %.2f (sun %.2f-%.2f), want the demo's start, %.2f", now, sunrise, sunset, demoStartHour)
+	}
+}
+
+// With the grid down nothing may cross the meter, and what the house and the
+// battery receive must still equal what the sun and the battery give.
+func TestDemoOutageCutsTheGrid(t *testing.T) {
+	for _, c := range []struct{ pv, batt, grid float64 }{
+		{7000, -2000, -4500}, // surplus was being exported
+		{0, 0, 900},          // the grid was carrying the house
+		{3000, 500, 0},
+	} {
+		pv, batt, grid := islanded(c.pv, c.batt, c.grid)
+		if grid != 0 {
+			t.Errorf("%+v: %.0f W still crosses the meter", c, grid)
+		}
+		if got, want := pv+batt, c.pv+c.batt+c.grid; got != want {
+			t.Errorf("%+v: supply %.0f W, want %.0f W", c, got, want)
 		}
 	}
 }

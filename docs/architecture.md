@@ -239,11 +239,15 @@ Container logs use prefixes: `[TESLA]` (decisions, transitions, BLE), `[TWC]`, `
 
 ## 11. Web dashboard
 
-Plain HTML, CSS and JavaScript embedded in the binary (`go:embed`); no build step, no framework. The poll loop broadcasts each cycle's payload over Server-Sent Events, so every open dashboard updates live, through the tunnel too. Asset URLs carry a content hash so a CDN can never serve a stale script next to a new page.
+Plain HTML, CSS and JavaScript embedded in the binary (`go:embed`); no build step, no framework. The one third-party file is [three.js](https://threejs.org) (MIT), kept unmodified under `server/web/vendor/` and cached by browsers for good, since its path carries its version.
+
+The page opens on a 3D model of the house (`scene.js`; the car is built in `car.js`). Pulses along the wiring show which way energy flows, and more power makes them faster and the line thicker. The light follows the sun at the configured location, which also picks the light or dark theme; the switch in the header holds it at day or night. `app.js` owns all the numbers and works without the model, so a browser without WebGL shows the same readings as text.
+
+The poll loop broadcasts each cycle's payload over Server-Sent Events, so every open dashboard updates live, through the tunnel too. Asset URLs carry a content hash so a CDN can never serve a stale script next to a new page.
 
 | Page | Path | Shows |
 |---|---|---|
-| Dashboard | `/` | Animated power flow, house load vs. limit, vehicle charge, mode selector, wall connector, battery, grid, PV strings, inverter output, today's energy |
+| Dashboard | `/` | 3D model with live power flow, load vs. limit, car charge, charging current, mode selector, energy balance now and today, readings by device |
 | Charging log | `/log` | Every decision with its reason, filterable |
 | Link health | `/debug` | 24-hour success rate, latency and failure reasons for the inverter and wall connector links |
 

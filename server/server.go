@@ -24,7 +24,7 @@ import (
 	"github.com/vbocan/tesla-charge-control/tesla"
 )
 
-//go:embed web/style.css web/app.js web/tesla-logo.png web/debug.css web/debug.js
+//go:embed web/style.css web/app.js web/scene.js web/car.js web/tesla-logo.png web/debug.css web/debug.js web/vendor
 var staticFS embed.FS
 
 //go:embed web/index.html
@@ -55,6 +55,7 @@ type ProjectionInfo struct {
 }
 
 type SunInfo struct {
+	NowH      float64 `json:"now_h"` // time of day at the house, hours
 	SunriseH  float64 `json:"sunrise_h"`
 	SunsetH   float64 `json:"sunset_h"`
 	IsDaytime bool    `json:"is_daytime"`
@@ -86,6 +87,12 @@ type inverterSource interface {
 	ReadAll() (deye.InverterData, error)
 	Reconnect()
 	LinkStats() linkstat.Stats
+}
+
+// sunClock is implemented by an inverter source that keeps its own time of day
+// (the -demo house). It returns the time, sunrise and sunset in hours.
+type sunClock interface {
+	SunClock() (now, sunrise, sunset float64)
 }
 
 type server struct {
@@ -213,10 +220,20 @@ func assetVersion() string {
 
 // staticHandler serves the embedded assets. They carry no modification time,
 // so without a Cache-Control header a cache is free to choose its own lifetime.
+//
+// Third-party files under web/vendor/ carry their version in the path and never
+// change, so browsers may keep them: the 3D library is far larger than the rest
+// of the page together.
 func staticHandler() http.Handler {
 	files := http.FileServer(http.FS(staticFS))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
+		cache := "no-cache"
+		if name := strings.TrimPrefix(r.URL.Path, "/"); strings.HasPrefix(name, "web/vendor/") {
+			if fi, err := fs.Stat(staticFS, name); err == nil && !fi.IsDir() {
+				cache = "public, max-age=31536000, immutable"
+			}
+		}
+		w.Header().Set("Cache-Control", cache)
 		files.ServeHTTP(w, r)
 	})
 }
@@ -470,6 +487,9 @@ func (s *server) pollLoop() {
 		sunriseH, sunsetH := deye.SunTimes(s.cfg.Location.Latitude, s.cfg.Location.Longitude)
 		now := time.Now()
 		nowH := float64(now.Hour()) + float64(now.Minute())/60 + float64(now.Second())/3600
+		if c, ok := s.inv.(sunClock); ok {
+			nowH, sunriseH, sunsetH = c.SunClock()
+		}
 
 		payload := DashboardPayload{
 			Timestamp:      now.Format("15:04:05"),
@@ -483,6 +503,7 @@ func (s *server) pollLoop() {
 				WindowFill:   s.bp.WindowFill(),
 			},
 			Sun: SunInfo{
+				NowH:      math.Round(nowH*100) / 100,
 				SunriseH:  math.Round(sunriseH*100) / 100,
 				SunsetH:   math.Round(sunsetH*100) / 100,
 				IsDaytime: sunriseH <= nowH && nowH <= sunsetH,

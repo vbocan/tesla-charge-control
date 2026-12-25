@@ -1,49 +1,41 @@
 :root {
-  --bg: #0B1020;
-  --bg2: #11182E;
-  --card: rgba(255,255,255,.055);
-  --card-b: rgba(255,255,255,.09);
-  --text: #EAF0FF;
-  --muted: #8A96B5;
-  --dim: #5B6788;
-  --track: rgba(255,255,255,.09);
-  --link: #38BDF8;
-  --shadow: 0 10px 30px rgba(0,0,0,.18);
-  --page-glow-1: #1b2a5a55;
-  --page-glow-2: #3b1d6a40;
-  --good: #34D399;  --good-bg: rgba(52,211,153,.14);
-  --warn: #FBBF24;  --warn-bg: rgba(251,191,36,.14);
-  --bad: #F87171;   --bad-bg: rgba(248,113,113,.14);
+  --bg: #101C33;
+  --bg2: #17263F;
+  --card: #17263F;
+  --card-b: #2A3C5A;
+  --text: #EAF1F8;
+  --muted: #A3B4C9;
+  --dim: #8FA3B5;
+  --track: #0D182C;
+  --link: #7DBDF5;
+  --shadow: none;
+  --good: #46D09E;  --good-bg: #173D3A;
+  --warn: #F2B544;  --warn-bg: #43341A;
+  --bad: #FF8478;   --bad-bg: #4A2326;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #EEF2FB;
-  --bg2: #FFFFFF;
-  --card: rgba(255,255,255,.88);
-  --card-b: rgba(20,30,70,.09);
-  --text: #121A33;
-  --muted: #5A6688;
-  --dim: #8B95B3;
-  --track: rgba(20,30,70,.09);
-  --link: #0369A1;
-  --shadow: 0 6px 22px rgba(30,40,90,.10);
-  --page-glow-1: #c7d6ff99;
-  --page-glow-2: #e6d7ff66;
-  --good: #047857;  --good-bg: #D1FAE5;
-  --warn: #B45309;  --warn-bg: #FEF3C7;
-  --bad: #B91C1C;   --bad-bg: #FEE2E2;
+  --bg: #E6EFF3;
+  --bg2: #FBFDFD;
+  --card: #FBFDFD;
+  --card-b: #CBD8DF;
+  --text: #122530;
+  --muted: #4C626F;
+  --dim: #5B7280;
+  --track: #E3EBEF;
+  --link: #1469B5;
+  --shadow: none;
+  --good: #0B7A55;  --good-bg: #D5EFE4;
+  --warn: #8A5600;  --warn-bg: #FBE9C6;
+  --bad: #B3261E;   --bad-bg: #FBDDD9;
   color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Archivo', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
-  background:
-    radial-gradient(1200px 600px at 12% -10%, var(--page-glow-1), transparent 60%),
-    radial-gradient(900px 500px at 100% 0%, var(--page-glow-2), transparent 60%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   line-height: 1.5;
   min-height: 100vh;
   padding: 18px 16px 40px;
@@ -76,8 +68,6 @@ body {
   border: 1px solid var(--card-b);
   border-radius: 20px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   padding: 18px 20px;
   font-variant-numeric: tabular-nums;
 }
@@ -88,14 +78,14 @@ body {
 .icon-tile.bad  { background: var(--bad-bg);  color: var(--bad); }
 .icon-tile svg { display: block; width: 100%; height: 100%; }
 .panel h2 { font-size: 1rem; font-weight: 650; }
-.panel h3 { font-size: 0.72rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em; margin: 16px 0 6px; }
+.panel h3 { font-size: 0.82rem; font-weight: 600; color: var(--muted); letter-spacing: 0; margin: 16px 0 6px; }
 .panel-sub { font-size: 0.78rem; color: var(--muted); }
 .gauge { display: block; width: 100%; max-width: 280px; margin: 6px auto 0; }
 .gauge-num { font-size: 34px; font-weight: 750; fill: var(--text); }
 .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-top: 4px; }
 .stat-val { font-size: 1.05rem; font-weight: 650; }
 .stat-val.bad { color: var(--bad); }
-.stat-lbl { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.stat-lbl { font-size: 0.82rem; color: var(--muted); letter-spacing: 0; }
 .seen { margin-top: 14px; font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
 .seen b { font-weight: 600; color: var(--text); }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
@@ -108,7 +98,7 @@ body {
 .streak.bad { color: var(--bad); }
 .strip { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; margin-top: 16px; height: 26px; }
 .bar { border-radius: 4px; }
-.strip-axis { display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--dim); margin-top: 3px; }
+.strip-axis { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--dim); margin-top: 3px; }
 .errors { list-style: none; font-size: 0.78rem; color: var(--muted); }
 .errors li { padding: 2px 0; word-break: break-word; }
 .errors .count { font-weight: 600; color: var(--bad); margin-right: 8px; }

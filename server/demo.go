@@ -192,6 +192,12 @@ func (d *demoSim) hour(now time.Time) float64 {
 	return math.Mod(demoStartHour+now.Sub(d.started).Hours(), 24)
 }
 
+// SunClock implements sunClock, so the page shows the simulated afternoon at any
+// real hour.
+func (d *demoSim) SunClock() (now, sunrise, sunset float64) {
+	return d.hour(time.Now()), demoSunrise, demoSunset
+}
+
 func (d *demoSim) dayIndex(now time.Time) int {
 	return int((demoStartHour + now.Sub(d.started).Hours()) / 24)
 }
@@ -200,9 +206,10 @@ func (d *demoSim) dayIndex(now time.Time) int {
 func (d *demoSim) step(dt float64) {
 	// Read the charger before taking our own lock: Evaluate holds the charger's
 	// lock while it polls our wall connector, so never wait on it under d.mu.
-	commanded := 0
+	commanded, outage := 0, false
 	if d.charger != nil {
-		commanded = d.charger.GetStatus().CurrentAmps
+		st := d.charger.GetStatus()
+		commanded, outage = st.CurrentAmps, st.Paused == tesla.PauseOutage
 	}
 
 	d.mu.Lock()
@@ -258,7 +265,6 @@ func (d *demoSim) step(dt float64) {
 	}
 	pv := clear * d.cloud * (1 + 0.01*r.NormFloat64())
 	pv = math.Max(0, pv)
-	d.pv1, d.pv2 = pv*0.53, pv*0.47
 
 	d.house = demoHouseBaseW + 25*r.NormFloat64()
 	if d.appliance != nil {
@@ -309,6 +315,10 @@ func (d *demoSim) step(dt float64) {
 		battW = dis
 		gridW = -net - dis
 	}
+	if outage {
+		pv, battW, gridW = islanded(pv, battW, gridW)
+	}
+	d.pv1, d.pv2 = pv*0.53, pv*0.47
 	d.battW, d.gridW = battW, gridW
 	d.gridV = 230.6 + 0.0005*math.Max(0, -gridW) - 0.0009*math.Max(0, gridW) + 0.3*r.NormFloat64()
 
@@ -336,6 +346,17 @@ func (d *demoSim) step(dt float64) {
 	d.carSoC += carW * 0.92 * hrs / (demoCarKWh * 1000) * 100
 	d.sessionWh += carW * hrs
 	d.lifetimeWh += carW * hrs
+}
+
+// islanded turns the flows of a connected house into those of a house cut off
+// from the grid: nothing crosses the meter, so surplus solar is curtailed and the
+// battery covers what the grid would have. The grid voltage stays normal on
+// purpose: a simulated outage must be able to end when it is switched off.
+func islanded(pv, battW, gridW float64) (pvOut, battOut, gridOut float64) {
+	if gridW < 0 {
+		return math.Max(0, pv+gridW), battW, 0
+	}
+	return pv, battW + gridW, 0
 }
 
 // ReadAll implements inverterSource: the simulated inverter's registers.
