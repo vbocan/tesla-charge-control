@@ -831,6 +831,8 @@ document.addEventListener('visibilitychange', setRunning);
 const resized = new ResizeObserver(measure);
 resized.observe(canvas);
 resized.observe(story);
+// The car panel appears with the first reading and takes its share of the stage.
+resized.observe(document.getElementById('teslaSection'));
 canvas.addEventListener('webglcontextlost', () => { stage.classList.remove('has-scene'); });
 canvas.addEventListener('webglcontextrestored', () => { stage.classList.add('has-scene'); lightKey = ''; });
 
