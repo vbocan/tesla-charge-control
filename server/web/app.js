@@ -479,7 +479,7 @@ function initView() {
     $('viewSpin').setAttribute('aria-pressed', on);
     s.setSpin(on);
   });
-  stage.addEventListener('viewchange', e => { $('viewReset').hidden = !e.detail.focused; });
+  stage.addEventListener('viewchange', e => { $('viewReset').hidden = !e.detail.away; });
 }
 
 // --- Tesla charging ---

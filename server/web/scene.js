@@ -568,7 +568,7 @@ const VIEWS = {
 };
 const want = { ...HOME_VIEW, target: HOME_VIEW.target.clone() };
 const cam = { ...HOME_VIEW, target: HOME_VIEW.target.clone() };
-let focused = null, close = false, spin = false, spinVel = 0;
+let focused = null, close = false, away = false, spin = false, spinVel = 0;
 
 function goTo(v, name) {
   // Turn the short way round.
@@ -576,7 +576,14 @@ function goTo(v, name) {
   want.az = v.az + turns; want.el = v.el; want.zoom = v.zoom; want.target.copy(v.target);
   focused = name;
   spinVel = 0;
-  stage.dispatchEvent(new CustomEvent('viewchange', { detail: { focused } }));
+}
+// Only the viewer moves the view. Once it has left the start, the page offers the way back.
+function checkAway() {
+  const turn = Math.abs(Math.sin((want.az - HOME_VIEW.az) / 2)) * 2;
+  const now = focused !== null || turn > .05 || Math.abs(want.el - HOME_VIEW.el) > .05 || Math.abs(want.zoom - HOME_VIEW.zoom) > .05;
+  if (now === away) return;
+  away = now;
+  stage.dispatchEvent(new CustomEvent('viewchange', { detail: { away } }));
 }
 const zoomBy = k => { want.zoom = clamp(want.zoom * k, .7, 6); };
 
@@ -634,6 +641,7 @@ canvas.addEventListener('pointermove', e => {
     const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
     if (pinch) { zoomBy(d / pinch); cam.zoom = want.zoom; }
     pinch = d;
+    moved = Infinity;                                // lifting the fingers is not a tap
     return;
   }
   moved += Math.abs(dx) + Math.abs(dy);
@@ -654,7 +662,6 @@ canvas.addEventListener('pointerup', e => {
   if (moved < 6) pick(e);
 });
 canvas.addEventListener('pointercancel', release);
-canvas.addEventListener('dblclick', () => goTo(HOME_VIEW, null));
 canvas.addEventListener('wheel', e => {          // plain scrolling belongs to the page
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
@@ -790,6 +797,7 @@ function frame(now) {
     if (Math.abs(spinVel) > 1e-4) { want.az += spinVel; spinVel *= Math.exp(-dt * 5); }
     if (spin && !still) want.az += dt * .12;
   }
+  checkAway();
   const ease = still ? 1 : 1 - Math.exp(-dt * (pointers.size ? 18 : 4.2));
   for (const k of ['az', 'el', 'zoom']) cam[k] = mix(cam[k], want[k], ease);
   cam.target.lerp(want.target, ease);
