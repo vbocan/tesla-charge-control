@@ -1,5 +1,6 @@
 // The dashboard: takes each update from the server (SSE), writes the numbers into
 // the page and hands the same numbers to the 3D scene (scene.js) if it is there.
+// tr(), trIn(), setTr(), num() and I18N come from i18n.js.
 
 const LOAD_MAX = (typeof CONFIG !== 'undefined' && CONFIG.maxOutputW) || 6000;
 
@@ -21,7 +22,7 @@ function setWidth(id, pct) {
 }
 
 function fmtKW(w) {
-  return (Math.abs(w) / 1000).toFixed(2) + ' kW';
+  return num(Math.abs(w) / 1000, 2) + ' kW';
 }
 
 function fmtHM(hours) {
@@ -29,7 +30,7 @@ function fmtHM(hours) {
   let h = Math.floor(hours);
   let m = Math.round((hours - h) * 60);
   if (m === 60) { h++; m = 0; }
-  return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
+  return fmtMinutes(h * 60 + m, true);
 }
 
 // 8.24 -> "8:14"
@@ -57,8 +58,8 @@ function updateStatus() {
   if (!el || !dot) return;
 
   if (!lastUpdateTime) {
-    el.textContent = 'Connecting…';
-    el.title = 'Waiting for first data from the inverter.';
+    el.textContent = tr('Connecting…');
+    el.title = tr('Waiting for first data from the inverter.');
     dot.classList.remove('connected');
     dot.classList.remove('offline');
     return;
@@ -71,28 +72,28 @@ function updateStatus() {
   const showAge = ago > 10;
 
   if (stale) {
-    el.textContent = 'Offline (' + fmtAgo(ago) + ' ago)';
-    el.title = 'Last update ' + fmtAgo(ago) + ' ago.';
+    el.textContent = tr('Offline ({0} ago)', fmtAgo(ago));
+    el.title = tr('Last update {0} ago.', fmtAgo(ago));
     dot.classList.remove('connected');
     dot.classList.add('offline');
   } else if (showAge) {
-    el.textContent = 'Connected (' + fmtAgo(ago) + ' ago)';
-    el.title = 'Last fresh data ' + fmtAgo(ago) + ' ago — inverter may be struggling.';
+    el.textContent = tr('Connected ({0} ago)', fmtAgo(ago));
+    el.title = tr('Last fresh data {0} ago — inverter may be struggling.', fmtAgo(ago));
     dot.classList.add('connected');
     dot.classList.remove('offline');
   } else {
-    el.textContent = 'Connected';
-    el.title = 'Live data every ' + CONFIG.pollIntervalS + 's.';
+    el.textContent = tr('Connected');
+    el.title = tr('Live data every {0}s.', CONFIG.pollIntervalS);
     dot.classList.add('connected');
     dot.classList.remove('offline');
   }
 }
 
 function fmtAgo(seconds) {
-  if (seconds < 2) return 'just now';
-  if (seconds < 60) return seconds + 's';
-  if (seconds < 3600) return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
-  return Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds % 3600 / 60) + 'm';
+  if (seconds < 2) return tr('a moment');
+  if (seconds < 60) return tr('{0}s', seconds);
+  if (seconds < 3600) return tr('{0}m {1}s', Math.floor(seconds / 60), seconds % 60);
+  return tr('{0}h {1}m', Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60));
 }
 
 // --- Data Update ---
@@ -100,14 +101,18 @@ function fmtAgo(seconds) {
 let lastPayload = null;
 
 function updateDashboard(payload) {
-  const d = payload.data;
-  const t = CONFIG.teslaEnabled && payload.tesla && payload.tesla.enabled ? payload.tesla : null;
   lastPayload = payload;
 
   // Use the server's timestamp of the last successful inverter read so the age
   // is accurate across browser refreshes (the cached SSE payload still carries
   // the original read time, not the resend time).
   lastUpdateTime = payload.inverter_ok_unix_ms || Date.now();
+  render(payload);
+}
+
+function render(payload) {
+  const d = payload.data;
+  const t = CONFIG.teslaEnabled && payload.tesla && payload.tesla.enabled ? payload.tesla : null;
   updateStatus();
 
   applySky(payload.sun);
@@ -141,31 +146,41 @@ function splitLoad(d, car) {
   return {car: carW, home: Math.max(0, d.load_power - carW)};
 }
 
+// The inverter numbers its two strings; the config says which one faces east.
+function roofSides(d) {
+  const string = n => ({w: d['pv' + n + '_w'], v: d['pv' + n + '_v'], a: d['pv' + n + '_a']});
+  const east = CONFIG.pvEastString === 2 ? 2 : 1;
+  return {east: string(east), west: string(3 - east)};
+}
+
 function updateFlows(d, t) {
   const car = carDraw(t);
   const load = splitLoad(d, car);
 
-  setText('pfSolar', fmtKW(d.total_pv));
-  setText('pfSolarSub', d.total_pv > 10 ? 'producing' : 'no sun');
+  for (const [side, s] of Object.entries(roofSides(d))) {
+    const id = side === 'east' ? 'pfEast' : 'pfWest';
+    setText(id, fmtKW(s.w));
+    setText(id + 'Sub', s.w > 10 ? tr('producing') : tr('no sun'));
+  }
   setText('pfBatt', d.batt_soc + '%');
   setText('pfBattSub',
-    d.batt_power < -10 ? 'charging, ' + fmtKW(d.batt_power) : d.batt_power > 10 ? 'supplying ' + fmtKW(d.batt_power) : 'idle');
+    d.batt_power < -10 ? tr('charging, {0}', fmtKW(d.batt_power)) : d.batt_power > 10 ? tr('supplying {0}', fmtKW(d.batt_power)) : tr('idle'));
   setText('pfGrid', fmtKW(d.grid_power));
-  setText('pfGridSub', gridDown(t) ? 'outage' : d.grid_power < -10 ? 'exporting' : d.grid_power > 10 ? 'importing' : 'balanced');
+  setText('pfGridSub', gridDown(t) ? tr('outage') : d.grid_power < -10 ? tr('exporting') : d.grid_power > 10 ? tr('importing') : tr('balanced'));
   setText('pfHouse', fmtKW(load.home));
-  setText('pfHouseSub', car.charging && !car.measured ? 'with the car' : 'in use');
+  setText('pfHouseSub', car.charging && !car.measured ? tr('with the car') : trIn('home', 'in use'));
 
   const node = $('pfCarNode');
   if (node) node.style.display = t ? '' : 'none';
   setText('pfCar', car.charging ? fmtKW(car.watts) : carBattery(t));
-  setText('pfCarSub', car.charging ? 'charging' : twcSeesCar(t && t.twc) ? 'plugged in' : 'not plugged in');
+  setText('pfCarSub', car.charging ? tr('charging') : twcSeesCar(t && t.twc) ? tr('plugged in') : tr('not plugged in'));
 
   // Everything in use, against the most the inverter can deliver.
   const frac = Math.min(Math.max(d.load_power, 0), LOAD_MAX) / LOAD_MAX;
   const level = frac >= 0.9 ? 'high' : frac >= 0.7 ? 'warn' : 'ok';
   setText('loadNow', fmtKW(d.load_power));
-  setText('loadMax', (LOAD_MAX / 1000).toFixed(1) + ' kW');
-  setText('limitNote', level === 'high' ? ', near the limit' : '');
+  setText('loadMax', num(LOAD_MAX / 1000, 1) + ' kW');
+  setText('limitNote', level === 'high' ? tr(', near the limit') : '');
   setWidth('limitFill', frac * 100);
   const meter = $('limitMeter');
   if (meter) meter.setAttribute('data-level', level);
@@ -174,13 +189,13 @@ function updateFlows(d, t) {
 
   const kw = w => w / 1000;
   drawBalance('balNow', 'kW', 2,
-    [['solar', 'Solar', kw(d.total_pv)], ['batt', 'Battery', kw(Math.max(0, d.batt_power))], ['grid', 'Grid', kw(Math.max(0, d.grid_power))]],
-    [['home', car.charging && !car.measured ? 'Home and car' : 'Home', kw(load.home)], ['car', 'Car', kw(load.car)],
-      ['batt', 'Battery', kw(Math.max(0, -d.batt_power))], ['grid', 'Grid', kw(Math.max(0, -d.grid_power))],
-      ['self', 'Inverter', kw(Math.max(0, d.self_consumption))]]);
+    [['solar', tr('Solar'), kw(d.total_pv)], ['batt', tr('Battery'), kw(Math.max(0, d.batt_power))], ['grid', tr('Grid'), kw(Math.max(0, d.grid_power))]],
+    [['home', car.charging && !car.measured ? tr('Home and car') : tr('Home'), kw(load.home)], ['car', tr('Car'), kw(load.car)],
+      ['batt', tr('Battery'), kw(Math.max(0, -d.batt_power))], ['grid', tr('Grid'), kw(Math.max(0, -d.grid_power))],
+      ['self', tr('Inverter'), kw(Math.max(0, d.self_consumption))]]);
   drawBalance('balToday', 'kWh', 1,
-    [['solar', 'Solar', d.daily_production], ['batt', 'Battery', d.daily_batt_discharge], ['grid', 'Bought from the grid', d.daily_bought]],
-    [['home', t ? 'Home and car' : 'Home', d.daily_consumption], ['batt', 'Battery', d.daily_batt_charge], ['grid', 'Sold to the grid', d.daily_sold]]);
+    [['solar', tr('Solar'), d.daily_production], ['batt', tr('Battery'), d.daily_batt_discharge], ['grid', tr('Bought from the grid'), d.daily_bought]],
+    [['home', t ? tr('Home and car') : tr('Home'), d.daily_consumption], ['batt', tr('Battery'), d.daily_batt_charge], ['grid', tr('Sold to the grid'), d.daily_sold]]);
 }
 
 function gridDown(t) { return !!t && t.paused === 'outage'; }
@@ -189,17 +204,18 @@ function carBattery(t) {
   return t && t.vehicle && t.vehicle.available ? t.vehicle.battery_level + '%' : '--';
 }
 
-const listWords = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const listWords = (a, and = ' and ') => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + and + a[a.length - 1];
 
 // One sentence that says who is feeding whom, e.g. "Solar is running the house
 // and charging the battery and the car." Flows under 50 W don't count.
 function headline(d, car, t) {
-  if (gridDown(t)) return 'The grid is down. The house runs on ' + (d.total_pv > 50 ? 'solar and battery.' : 'its battery.');
+  if (gridDown(t)) return d.total_pv > 50 ? tr('The grid is down. The house runs on solar and battery.') : tr('The grid is down. The house runs on its battery.');
   const from = [];
   if (d.total_pv > 50) from.push('solar');
   if (d.batt_power > 50) from.push('battery');
   if (d.grid_power > 50) from.push('grid');
-  if (!from.length) return 'Almost nothing is flowing right now.';
+  if (!from.length) return tr('Almost nothing is flowing right now.');
+  if (I18N.lang === 'ro') return headlineRo(from, d, car);
   const fill = [];
   if (d.batt_power < -50) fill.push('the battery');
   if (car.charging) fill.push('the car');
@@ -210,17 +226,29 @@ function headline(d, car, t) {
   return who + (from.length > 1 ? ' are ' : ' is ') + listWords(does) + '.';
 }
 
+// The same sentence in Romanian, where the verb must agree with who does it.
+function headlineRo(from, d, car) {
+  const names = {solar: 'panourile', battery: 'bateria', grid: 'rețeaua'};
+  const who = listWords(from.map(n => names[n]), ' și ');
+  const does = ['alimentează casa'], fill = [];
+  if (d.batt_power < -50) fill.push('bateria');
+  if (car.charging) fill.push('mașina');
+  if (fill.length) does.push('încarcă ' + listWords(fill, ' și '));
+  const several = from.length > 1 || from[0] === 'solar';
+  if (d.grid_power < -50) does.push((several ? 'trimit' : 'trimite') + ' energie în rețea');
+  return who[0].toUpperCase() + who.slice(1) + ' ' + listWords(does, ' și ') + '.';
+}
+
 // --- Balance bars: what comes in above, where it goes below, on one scale ---
 
 function drawBalance(id, unit, digits, from, to) {
   const root = $(id);
   if (!root) return;
   if (!root.sides) {
-    root.sides = [['Comes from', from], ['Goes to', to]].map(([title, parts]) => {
+    root.sides = [from, to].map(parts => {
       const el = document.createElement('div');
       el.className = 'side';
       el.innerHTML = '<div class="side-head"><span></span><b></b></div><div class="bar" aria-hidden="true"></div><ul class="legend"></ul>';
-      el.querySelector('span').textContent = title;
       const bar = el.querySelector('.bar'), legend = el.querySelector('.legend');
       const rows = parts.map(([key]) => {
         const seg = document.createElement('div'), li = document.createElement('li');
@@ -236,17 +264,19 @@ function drawBalance(id, unit, digits, from, to) {
         return {seg, li, name, val};
       });
       root.appendChild(el);
-      return {bar, legend, rows, total: el.querySelector('.side-head b')};
+      return {bar, legend, rows, title: el.querySelector('span'), total: el.querySelector('.side-head b')};
     });
   }
+  root.sides[0].title.textContent = tr('Comes from');
+  root.sides[1].title.textContent = tr('Goes to');
   const sum = parts => parts.reduce((a, p) => a + Math.max(0, p[2]), 0);
   const scale = Math.max(sum(from), sum(to)) || 1;
   [from, to].forEach((parts, i) => {
     const side = root.sides[i];
-    side.total.textContent = sum(parts).toFixed(digits) + ' ' + unit;
+    side.total.textContent = num(sum(parts), digits) + ' ' + unit;
     let any = false;
     parts.forEach(([, name, value], k) => {
-      const r = side.rows[k], text = value.toFixed(digits) + ' ' + unit;
+      const r = side.rows[k], text = num(value, digits) + ' ' + unit;
       const show = Number(value.toFixed(digits)) > 0;
       any = any || show;
       if (show && !r.seg.parentNode) {
@@ -266,57 +296,59 @@ function drawBalance(id, unit, digits, from, to) {
 // --- Readings by device ---
 
 function updateDevices(d, proj, sun, car) {
-  const deg = v => v.toFixed(1) + ' °C';
+  const deg = v => num(v, 1) + ' °C';
 
   setText('solarGaugeVal', d.total_pv + ' W');
-  setText('solarGaugeLabel', d.total_pv > 10 ? 'from both strings' : 'no production');
-  for (const n of [1, 2]) {
-    setWidth('pv' + n + 'Bar', d['pv' + n + '_w'] / CONFIG.pvPerStringW * 100);
-    setText('pv' + n + 'Watt', d['pv' + n + '_w'] + ' W');
-    setText('pv' + n + 'Volt', d['pv' + n + '_v'].toFixed(1) + ' V');
-    setText('pv' + n + 'Amp', d['pv' + n + '_a'].toFixed(1) + ' A');
+  const sides = roofSides(d), e = sides.east.w, w = sides.west.w;
+  setText('solarGaugeLabel', d.total_pv <= 10 ? tr('no production')
+    : e > 3 * w ? tr('mostly from the east') : w > 3 * e ? tr('mostly from the west') : tr('from both sides'));
+  for (const [side, s] of Object.entries(sides)) {
+    setWidth(side + 'Bar', s.w / CONFIG.pvPerStringW * 100);
+    setText(side + 'Watt', s.w + ' W');
+    setText(side + 'Volt', num(s.v, 1) + ' V');
+    setText(side + 'Amp', num(s.a, 1) + ' A');
   }
   if (sun) setText('sunTimes', fmtClock(sun.sunrise_h) + ', ' + fmtClock(sun.sunset_h));
 
   setText('battGaugeVal', Math.abs(d.batt_power) + ' W');
-  setText('battGaugeLabel', d.batt_power < -10 ? 'charging' : d.batt_power > 10 ? 'discharging' : 'idle');
+  setText('battGaugeLabel', d.batt_power < -10 ? tr('charging') : d.batt_power > 10 ? tr('discharging') : tr('idle'));
   setTwoWay('battBar', -d.batt_power, CONFIG.battMaxDischargeW, CONFIG.battMaxChargeW);
   setWidth('socBar', d.batt_soc);
   setText('socBarLabel', d.batt_soc + '%');
-  setText('battVolt', d.batt_voltage.toFixed(1) + ' V');
+  setText('battVolt', num(d.batt_voltage, 1) + ' V');
   setText('battTempVal', deg(d.batt_temp));
-  setText('battCurr', d.batt_current.toFixed(1) + ' A');
+  setText('battCurr', num(d.batt_current, 1) + ' A');
   let outlook = '--';
-  if (proj.state === 'collecting') outlook = 'Measuring…';
-  else if (proj.state === 'charging') outlook = proj.hours > 0 ? 'Full in ' + fmtHM(proj.hours) : 'Full';
-  else if (proj.state === 'discharging') outlook = proj.hours > 0 ? 'Empty in ' + fmtHM(proj.hours) : 'At reserve';
-  else if (proj.state === 'idle') outlook = proj.remaining_kwh > 0 ? proj.remaining_kwh.toFixed(1) + ' kWh left' : 'Idle';
+  if (proj.state === 'collecting') outlook = tr('Measuring…');
+  else if (proj.state === 'charging') outlook = proj.hours > 0 ? tr('Full in {0}', fmtHM(proj.hours)) : tr('Full');
+  else if (proj.state === 'discharging') outlook = proj.hours > 0 ? tr('Empty in {0}', fmtHM(proj.hours)) : tr('At reserve');
+  else if (proj.state === 'idle') outlook = proj.remaining_kwh > 0 ? tr('{0} kWh left', num(proj.remaining_kwh, 1)) : trIn('battery', 'Idle');
   setText('battProj', outlook);
 
   setText('gridGaugeVal', Math.abs(d.grid_power) + ' W');
-  setText('gridGaugeLabel', d.grid_power < 0 ? 'exporting' : d.grid_power > 0 ? 'importing' : 'balanced');
+  setText('gridGaugeLabel', d.grid_power < 0 ? tr('exporting') : d.grid_power > 0 ? tr('importing') : tr('balanced'));
   setTwoWay('gridBar', -d.grid_power, LOAD_MAX, LOAD_MAX);
-  setText('gridVolt', d.grid_voltage.toFixed(1) + ' V');
-  setText('gridFreq', d.grid_freq.toFixed(2) + ' Hz');
+  setText('gridVolt', num(d.grid_voltage, 1) + ' V');
+  setText('gridFreq', num(d.grid_freq, 2) + ' Hz');
   setText('ctL1', d.ct_l1 + ' W');
   setText('extCtL1', d.ext_ct_l1 + ' W');
 
   setText('invGaugeVal', d.inv_total + ' W');
   setWidth('invBar', d.inv_total / LOAD_MAX * 100);
-  setText('invMax', (LOAD_MAX / 1000).toFixed(1) + ' kW');
-  setText('invVolt', d.inv_voltage.toFixed(1) + ' V');
-  setText('invFreq', d.inv_freq.toFixed(2) + ' Hz');
-  setText('invCurr', d.inv_current.toFixed(2) + ' A');
+  setText('invMax', num(LOAD_MAX / 1000, 1) + ' kW');
+  setText('invVolt', num(d.inv_voltage, 1) + ' V');
+  setText('invFreq', num(d.inv_freq, 2) + ' Hz');
+  setText('invCurr', num(d.inv_current, 2) + ' A');
   setText('invSelf', d.self_consumption + ' W');
   setText('tempDC', deg(d.dc_temp));
   setText('tempAC', deg(d.ac_temp));
 
   const at = lastUpdateTime;
-  pushTrend('trInv', at, d.inv_total, () => 'output');
-  if (car.online) pushTrend('trCar', at, car.actual_power_w, () => 'delivered');
-  pushTrend('trSolar', at, d.total_pv, () => 'producing');
-  pushTrend('trBatt', at, -d.batt_power, v => v < 0 ? 'discharging' : 'charging');
-  pushTrend('trGrid', at, -d.grid_power, v => v < 0 ? 'importing' : 'exporting');
+  pushTrend('trInv', at, d.inv_total, () => tr('output'));
+  if (car.online) pushTrend('trCar', at, car.actual_power_w, () => tr('delivered'));
+  pushTrend('trSolar', at, d.total_pv, () => tr('producing'));
+  pushTrend('trBatt', at, -d.batt_power, v => v < 0 ? tr('discharging') : tr('charging'));
+  pushTrend('trGrid', at, -d.grid_power, v => v < 0 ? tr('importing') : tr('exporting'));
 }
 
 // --- Trends: the last few minutes, kept in this browser tab only ---
@@ -362,11 +394,12 @@ function drawTrend(t) {
   note.textContent = '';
   if (t.hover === null) {
     const mins = Math.round((end - pts[0][0]) / 60000);
-    note.textContent = mins < 1 ? 'Since you opened the page' : mins === 1 ? 'Last minute' : 'Last ' + mins + ' minutes';
+    note.textContent = mins < 1 ? tr('Since you opened the page') : mins === 1 ? tr('Last minute') : tr('Last {0} minutes', mins);
   } else {
     const b = document.createElement('b');
     b.textContent = Math.abs(p[1]) + ' W';
-    note.append(b, ' ' + (p[1] ? t.word(p[1]) + ' ' : '') + 'at ' + new Date(p[0]).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'}));
+    const at = new Date(p[0]).toLocaleTimeString(I18N.locale, {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+    note.append(b, ' ' + (p[1] ? tr('{0} at {1}', t.word(p[1]), at) : tr('at {0}', at)));
   }
 }
 
@@ -415,7 +448,7 @@ function feedScene() {
   if (!scene || !lastPayload) return;
   const d = lastPayload.data;
   const t = CONFIG.teslaEnabled && lastPayload.tesla && lastPayload.tesla.enabled ? lastPayload.tesla : null;
-  const car = carDraw(t), load = splitLoad(d, car), clock = sunClock(lastPayload.sun);
+  const car = carDraw(t), load = splitLoad(d, car), clock = sunClock(lastPayload.sun), sides = roofSides(d);
 
   // How bright the sun looks: production against a clear sky at this hour.
   let cloud = 1;
@@ -425,7 +458,7 @@ function feedScene() {
   }
   scene.update({
     clock, cloud,
-    pv1: d.pv1_w, pv2: d.pv2_w, pvMax: CONFIG.pvPerStringW, limit: LOAD_MAX,
+    east: sides.east.w, west: sides.west.w, pvMax: CONFIG.pvPerStringW, limit: LOAD_MAX,
     batt: d.batt_power, soc: d.batt_soc, grid: d.grid_power, gridDown: gridDown(t),
     home: load.home, car: car.charging ? car.watts : 0,
     tesla: !!t,
@@ -470,26 +503,26 @@ function updateTesla(t) {
   });
 
   const st = t.mode === 'idle' ? 'idle' : (t.mode_state || 'idle');
-  const labels = {idle: 'Idle', standby: 'Standby', starting: 'Starting', charging: 'Charging', grace: 'Grace period', cooldown: 'Cooldown'};
+  const labels = {idle: tr('Idle'), standby: tr('Standby'), starting: tr('Starting'), charging: tr('Charging'), grace: tr('Grace period'), cooldown: tr('Cooldown')};
   const banner = $('teslaModeStateBanner');
   banner.textContent = labels[st] || st;
   banner.setAttribute('data-state', st);
 
   const amps = t.current_amps || 0;
-  const powerW = (t.power_w || 0).toLocaleString();
+  const powerW = (t.power_w || 0).toLocaleString(I18N.locale);
   const chargingDesc =
-    t.mode === 'max' ? 'Charging at ' + amps + ' A (' + powerW + ' W) from solar, battery and grid.' :
-    t.mode === 'nobattery' ? 'Charging at ' + amps + ' A (' + powerW + ' W). Solar goes to the car first and the grid covers any shortfall. The battery stays at its current level.' :
-    'Charging at ' + amps + ' A (' + powerW + ' W) from solar surplus. The battery charges first and the car gets the remainder.';
+    t.mode === 'max' ? tr('Charging at {0} A ({1} W) from solar, battery and grid.', amps, powerW) :
+    t.mode === 'nobattery' ? tr('Charging at {0} A ({1} W). Solar goes to the car first and the grid covers any shortfall. The battery stays at its current level.', amps, powerW) :
+    tr('Charging at {0} A ({1} W) from solar surplus. The battery charges first and the car gets the remainder.', amps, powerW);
   const hints = {
-    standby: 'Solar production is below 200 W. Watching only.',
-    starting: 'There is enough surplus. Waking the car; charging starts shortly.',
-    grace: 'Surplus dropped. Holding at the minimum; charging stops if it doesn\'t recover.',
-    cooldown: 'Resting to protect the contactor. Charging can restart shortly.',
+    standby: tr('Solar production is below 200 W. Watching only.'),
+    starting: tr('There is enough surplus. Waking the car; charging starts shortly.'),
+    grace: tr("Surplus dropped. Holding at the minimum; charging stops if it doesn't recover."),
+    cooldown: tr('Resting to protect the contactor. Charging can restart shortly.'),
   };
   // While charging, our own mode-aware sentence beats the server's reason. In
   // other states the reason carries live detail (seconds left, home load, etc).
-  setText('teslaModeStateDesc', st === 'charging' ? chargingDesc : (t.reason || hints[st] || ''));
+  setText('teslaModeStateDesc', st === 'charging' ? chargingDesc : (I18N.server(t.reason) || hints[st] || ''));
 
   updateAmps(t);
   if (t.twc) updateTWC(t.twc);
@@ -521,19 +554,19 @@ function updateAmps(t) {
   const set = $('ampsSet');
   set.hidden = !(t.current_amps > 0);
   set.style.left = Math.min(100, (t.current_amps || 0) / max * 100) + '%';
-  setText('twcGaugeVal', online ? drawn.toFixed(1) + ' A' : '-- A');
+  setText('twcGaugeVal', online ? num(drawn, 1) + ' A' : '-- A');
   setText('teslaGaugeVal', (t.current_amps || 0) + ' A');
-  setText('teslaMaxLabel', max + ' A max');
+  setText('teslaMaxLabel', tr('{0} A max', max));
 }
 
 function updateTWC(twc) {
   const banner = $('twcStatusBanner');
   const details = $('twcDetails');
   if (!twc.online) {
-    banner.textContent = 'Wall connector offline';
+    banner.textContent = tr('Wall connector offline');
     banner.setAttribute('data-state', 'offline');
     setText('twcGaugePower', '-- W');
-    setText('twcGaugeLabel', 'offline');
+    setText('twcGaugeLabel', tr('offline'));
     setWidth('twcBar', 0);
     details.style.display = 'none';
     return;
@@ -541,16 +574,16 @@ function updateTWC(twc) {
   const maxW = CONFIG.teslaMaxAmps * CONFIG.teslaGridVoltage;
   details.style.display = '';
   setText('twcGaugePower', twc.actual_power_w + ' W');
-  setText('twcGaugeLabel', twc.contactor_closed ? 'delivered' : 'on standby');
+  setText('twcGaugeLabel', twc.contactor_closed ? tr('delivered') : tr('on standby'));
   setWidth('twcBar', maxW ? twc.actual_power_w / maxW * 100 : 0);
-  setText('twcGaugeMaxLabel', (maxW / 1000).toFixed(1) + ' kW');
-  setText('twcGridV', twc.grid_v.toFixed(1) + ' V');
-  setText('twcSessionWh', (twc.session_energy_wh / 1000).toFixed(1) + ' kWh');
-  setText('twcLifetimeWh', twc.lifetime_wh > 0 ? (twc.lifetime_wh / 1000).toFixed(1) + ' kWh' : '-- kWh');
-  setText('twcPCBATemp', twc.pcba_temp_c.toFixed(1) + ' °C');
-  setText('twcHandleTemp', twc.handle_temp_c.toFixed(1) + ' °C');
+  setText('twcGaugeMaxLabel', num(maxW / 1000, 1) + ' kW');
+  setText('twcGridV', num(twc.grid_v, 1) + ' V');
+  setText('twcSessionWh', num(twc.session_energy_wh / 1000, 1) + ' kWh');
+  setText('twcLifetimeWh', twc.lifetime_wh > 0 ? num(twc.lifetime_wh / 1000, 1) + ' kWh' : '-- kWh');
+  setText('twcPCBATemp', num(twc.pcba_temp_c, 1) + ' °C');
+  setText('twcHandleTemp', num(twc.handle_temp_c, 1) + ' °C');
 
-  const st = twc.contactor_closed ? ['Charging', 'charging'] : twc.vehicle_connected ? ['Plugged in', 'connected'] : ['No car', 'offline'];
+  const st = twc.contactor_closed ? [tr('Charging'), 'charging'] : twc.vehicle_connected ? [tr('Plugged in'), 'connected'] : [tr('No car'), 'offline'];
   banner.textContent = st[0];
   banner.setAttribute('data-state', st[1]);
 }
@@ -567,7 +600,7 @@ function updatePauseBanner(t) {
   const carConnected = !!(t && t.twc && t.twc.online && t.twc.vehicle_connected);
   if (t && t.paused && carConnected) {
     el.style.display = '';
-    el.textContent = t.reason;
+    el.textContent = I18N.server(t.reason);
     el.setAttribute('data-kind', t.paused);
   } else {
     el.style.display = 'none';
@@ -588,12 +621,12 @@ function twcSeesCar(twc) {
 
 // The car answers, but turns the Pi away: every Bluetooth connection it allows
 // is taken, usually by a phone or watch set up as a key that is within range.
-const SLOTS_FULL_NOTE = "The car's Bluetooth connections are all taken by other devices, likely a phone or watch key nearby. Turn Bluetooth off on one of them, then tap Refresh.";
+const slotsFullNote = () => tr("The car's Bluetooth connections are all taken by other devices, likely a phone or watch key nearby. Turn Bluetooth off on one of them, then tap Refresh.");
 
 // Short description of what the wall connector says the car is doing.
 function twcCarActivity(twc) {
   const w = twc.actual_power_w || 0;
-  return (twc.contactor_closed && w >= 100) ? 'charging at ' + (w / 1000).toFixed(1) + ' kW' : 'plugged in';
+  return (twc.contactor_closed && w >= 100) ? tr('charging at {0} kW', num(w / 1000, 1)) : tr('plugged in');
 }
 
 function updateVehicle(v, twc) {
@@ -622,10 +655,10 @@ function updateVehicle(v, twc) {
     setText('socAdded', '-- kWh');
     setText('socRange', '-- km');
     const unreachable = twcSeesCar(twc);
-    state(unreachable ? 'Not reachable' : 'Waiting for car', unreachable ? 'unreachable' : 'unknown');
+    state(unreachable ? tr('Not reachable') : tr('Waiting for car'), unreachable ? 'unreachable' : 'unknown');
     say(!unreachable ? '' : v && v.ble_slots_full
-      ? SLOTS_FULL_NOTE + ' The wall connector shows it ' + twcCarActivity(twc) + '.'
-      : 'Car may be asleep or out of Bluetooth range. The wall connector shows it ' + twcCarActivity(twc) + '. Checked only now and then while parked: woke it? Tap Refresh.');
+      ? slotsFullNote() + ' ' + tr('The wall connector shows it {0}.', twcCarActivity(twc))
+      : tr('Car may be asleep or out of Bluetooth range. The wall connector shows it {0}. Checked only now and then while parked: woke it? Tap Refresh.', twcCarActivity(twc)));
     return;
   }
 
@@ -662,16 +695,16 @@ function updateVehicle(v, twc) {
 
   // Only assert the live charging state when the reading is fresh. Other states
   // (Charged/Stopped/Idle) don't imply live activity, so they may stay.
-  if (!fresh && chargeState === 'Charging') state('Last known', 'unknown');
+  if (!fresh && chargeState === 'Charging') state(tr('Last known'), 'unknown');
   else state(prettyChargeState(chargeState), (chargeState || 'unknown').toLowerCase());
 
   setText('socLimit', v.charge_limit_soc + '%');
   setText('socEta', (charging && v.minutes_to_full > 0) ? fmtMinutes(v.minutes_to_full) : '--');
-  setText('socAdded', (v.charge_energy_added_kwh || 0).toFixed(1) + ' kWh');
+  setText('socAdded', num(v.charge_energy_added_kwh || 0, 1) + ' kWh');
   setText('socRange', Math.round(v.battery_range_km || 0) + ' km');
 
   // Shown whenever the reading is no longer live, so its age is always visible.
-  say(fresh ? '' : 'Read ' + fmtAgo(age) + ' ago' + (v.ble_slots_full ? '. ' + SLOTS_FULL_NOTE : ''));
+  say(fresh ? '' : tr('Read {0} ago', fmtAgo(age)) + (v.ble_slots_full ? '. ' + slotsFullNote() : ''));
 }
 
 // Ask the server to read the car now. The read goes over Bluetooth and can take
@@ -682,31 +715,31 @@ function initSocRefresh() {
   if (!btn) return;
   btn.addEventListener('click', () => {
     btn.disabled = true;
-    btn.textContent = 'Reading…';
+    setTr(btn, 'Reading…');
     fetch('/api/tesla/refresh', {method: 'POST'})
       .catch(err => console.error('Car refresh error:', err));
-    setTimeout(() => { btn.disabled = false; btn.textContent = 'Refresh'; }, 20000);
+    setTimeout(() => { btn.disabled = false; setTr(btn, 'Refresh'); }, 20000);
   });
 }
 
 function prettyChargeState(s) {
   switch (s) {
-    case 'Charging': return 'Charging';
-    case 'Complete': return 'Charged';
-    case 'Stopped': return 'Stopped';
-    case 'Starting': return 'Starting';
-    case 'NoPower': return 'No power';
-    case 'Disconnected': return 'Unplugged';
-    case 'Calibrating': return 'Calibrating';
-    default: return 'Idle';
+    case 'Charging': return tr('Charging');
+    case 'Complete': return tr('Charged');
+    case 'Stopped': return tr('Stopped');
+    case 'Starting': return trIn('car', 'Starting');
+    case 'NoPower': return tr('No power');
+    case 'Disconnected': return tr('Unplugged');
+    case 'Calibrating': return tr('Calibrating');
+    default: return trIn('car', 'Idle');
   }
 }
 
-function fmtMinutes(mins) {
-  if (mins <= 0) return '--';
+function fmtMinutes(mins, zero) {
+  if (mins <= 0 && !zero) return '--';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
+  return h > 0 ? tr('{0}h {1}m', h, m) : tr('{0}m', m);
 }
 
 function setTeslaMode(mode) {
@@ -725,7 +758,7 @@ function setTeslaMode(mode) {
   .catch(err => {
     console.error('Tesla mode error:', err);
     if (lastPayload && lastPayload.tesla) updateTesla(lastPayload.tesla);
-    setText('teslaModeStateDesc', 'The mode was not changed: the controller did not answer. Try again.');
+    setText('teslaModeStateDesc', tr('The mode was not changed: the controller did not answer. Try again.'));
   });
 }
 
@@ -772,6 +805,11 @@ document.addEventListener('DOMContentLoaded', () => {
   initTesla();
   connectSSE();
   initPairDialog();
+  I18N.onChange(() => {
+    updateStatus();
+    if (lastPayload) render(lastPayload);
+    Object.values(trends).forEach(drawTrend);
+  });
   setInterval(updateStatus, 1000);
 });
 
@@ -793,8 +831,8 @@ function initPairDialog() {
     logEl.style.display = 'none';
     logEl.innerHTML = '';
     startBtn.disabled = false;
-    startBtn.textContent = 'Start pairing';
-    cancelBtn.textContent = 'Cancel';
+    setTr(startBtn, 'Start pairing');
+    setTr(cancelBtn, 'Cancel');
   }
 
   function hide() {
@@ -821,10 +859,10 @@ function initPairDialog() {
 
   startBtn.addEventListener('click', async () => {
     startBtn.disabled = true;
-    startBtn.textContent = 'Pairing in progress…';
-    cancelBtn.textContent = 'Close';
+    setTr(startBtn, 'Pairing in progress…');
+    setTr(cancelBtn, 'Close');
     logEl.innerHTML = '';
-    logLine(null, 'Starting…');
+    logLine(null, tr('Starting…'));
 
     const params = new URLSearchParams();
     params.set('rotate', 'true'); // always rotate — a fresh key avoids the
@@ -838,7 +876,7 @@ function initPairDialog() {
       if (!resp.ok || !resp.body) {
         logLine('err', 'HTTP ' + resp.status + ': ' + (await resp.text()).slice(0, 200));
         startBtn.disabled = false;
-        startBtn.textContent = 'Start pairing';
+        setTr(startBtn, 'Start pairing');
         return;
       }
 
@@ -861,21 +899,21 @@ function initPairDialog() {
             else if (line.startsWith('data:')) evData += (evData ? ' ' : '') + line.slice(5).trim();
           });
           if (evType === 'progress') {
-            logLine(null, evData);
+            logLine(null, I18N.server(evData));
           } else if (evType === 'done') {
-            logLine('ok', '✓ ' + evData);
-            startBtn.textContent = 'Done';
+            logLine('ok', '✓ ' + I18N.server(evData));
+            setTr(startBtn, 'Done');
           } else if (evType === 'error') {
-            logLine('err', '✗ ' + evData);
+            logLine('err', '✗ ' + I18N.server(evData));
             startBtn.disabled = false;
-            startBtn.textContent = 'Retry';
+            setTr(startBtn, 'Retry');
           }
         }
       }
     } catch (err) {
-      logLine('err', 'Network error: ' + err.message);
+      logLine('err', tr('Network error: {0}', err.message));
       startBtn.disabled = false;
-      startBtn.textContent = 'Retry';
+      setTr(startBtn, 'Retry');
     }
   });
 }

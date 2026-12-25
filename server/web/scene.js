@@ -6,8 +6,9 @@
 // app.js feeds it through window.EnergyScene.update() and keeps working without
 // it: if WebGL or this module is missing, the page shows the same numbers as text.
 //
-// Units are metres, y is up. The solar roof faces south (+z), so east is +x,
-// where the street runs.
+// Units are metres, y is up. The front of the house faces south (+z), so east is
+// +x, where the street runs. The ridge runs north to south: one string of nine
+// panels lies on the east side of the roof and one on the west side.
 
 import * as T from './vendor/three-0.184.0/three.module.min.js';
 // The version in our own URL travels on, so a cache can't pair a new scene with an old car.
@@ -112,38 +113,37 @@ const R = 11.5;
 
 // === House ===
 
-const HX = -.5, HW = 9, WALL_Z = .8, EAVE = 3.1, RIDGE = 5.5, RIDGE_Z = -2.2;
-const SLOPE = Math.atan((RIDGE - EAVE) / 3);
-const ROOF_LEN = 3.4 / Math.cos(SLOPE);
+const HX = -.5, HW = 9, HD = 6, WALL_Z = .8, EAVE = 3.1, RIDGE = 5.5, RIDGE_Z = -2.2;
+const SLOPE = Math.atan((RIDGE - EAVE) / (HW / 2));
+const ROOF_LEN = (HW / 2 + .35) / Math.cos(SLOPE);
+
+const CHIMNEY = V(HX, 6.5, -4.7);
 
 const house = new T.Group();
 scene.add(house);
-const southRoof = new T.Group();
+const eastRoof = new T.Group(), westRoof = new T.Group();
 {
   const s = new T.Shape();
-  s.moveTo(-3, 0); s.lineTo(3, 0); s.lineTo(3, EAVE); s.lineTo(0, RIDGE); s.lineTo(-3, EAVE); s.closePath();
-  const g = new T.ExtrudeGeometry(s, { depth: HW, bevelEnabled: false });
-  g.rotateY(Math.PI / 2);
-  g.translate(-HW / 2, 0, 0);
+  s.moveTo(-HW / 2, 0); s.lineTo(HW / 2, 0); s.lineTo(HW / 2, EAVE); s.lineTo(0, RIDGE); s.lineTo(-HW / 2, EAVE); s.closePath();
+  const g = new T.ExtrudeGeometry(s, { depth: HD, bevelEnabled: false });
+  g.translate(0, 0, -HD / 2);
   mesh(g, M.wall, HX, 0, RIDGE_Z, house);
 
-  southRoof.position.set(HX, RIDGE, RIDGE_Z);
-  southRoof.rotation.x = SLOPE;
-  const north = new T.Group();
-  north.position.set(HX, RIDGE, RIDGE_Z);
-  north.rotation.set(SLOPE, Math.PI, 0, 'YXZ');
-  for (const side of [southRoof, north]) {
-    box(HW + .7, .14, ROOF_LEN, M.roof, 0, .07, ROOF_LEN / 2, side);
-    const rib = new T.InstancedMesh(new T.BoxGeometry(.03, .05, ROOF_LEN), M.roof, 20);
+  // In each side's own axes x runs along the ridge and z down the slope.
+  for (const [side, turn] of [[eastRoof, Math.PI / 2], [westRoof, -Math.PI / 2]]) {
+    side.position.set(HX, RIDGE, RIDGE_Z);
+    side.rotation.set(SLOPE, turn, 0, 'YXZ');
+    box(HD + .7, .14, ROOF_LEN, M.roof, 0, .07, ROOF_LEN / 2, side);
+    const rib = new T.InstancedMesh(new T.BoxGeometry(.03, .05, ROOF_LEN), M.roof, 14);
     const m = new T.Matrix4();
-    for (let i = 0; i < 20; i++) rib.setMatrixAt(i, m.makeTranslation(-HW / 2 - .33 + i * (HW + .66) / 19, .16, ROOF_LEN / 2));
+    for (let i = 0; i < 14; i++) rib.setMatrixAt(i, m.makeTranslation(-HD / 2 - .33 + i * (HD + .66) / 13, .16, ROOF_LEN / 2));
     rib.castShadow = rib.receiveShadow = true;
     side.add(rib);
     house.add(side);
   }
-  box(HW + .74, .08, .3, M.roof, HX, RIDGE + .15, RIDGE_Z, house);
-  box(.6, 1.5, .6, M.wall, 2.1, 5.35, -3.7, house);
-  box(.72, .08, .72, M.frame, 2.1, 6.12, -3.7, house);
+  box(.3, .08, HD + .74, M.roof, HX, RIDGE + .15, RIDGE_Z, house);
+  box(.6, 1.3, .6, M.wall, CHIMNEY.x, 5.85, CHIMNEY.z, house);
+  box(.72, .08, .72, M.frame, CHIMNEY.x, 6.52, CHIMNEY.z, house);
 
   // Timber around the entrance.
   const slats = new T.InstancedMesh(new T.BoxGeometry(.1, 2.42, .05), M.wood, 22);
@@ -169,20 +169,20 @@ function windowSide(sign, z0, z1, y0, y1) {
 }
 windowFront(-2.15, .2, .12, 2.18, 1);
 windowFront(2.05, 2.75, 1.0, 2.18);
+windowFront(HX - .75, HX + .75, 3.45, 4.4, 1);
 box(.95, 2.1, .07, M.frame, 1.2, 1.1, WALL_Z + .06, house);
 box(.12, 1.7, .02, M.glass, .92, 1.15, WALL_Z + .105, house, false);
 box(.03, .5, .05, M.metal, 1.56, 1.1, WALL_Z + .13, house);
 windowSide(-1, -3.9, -2.5, .9, 2.2);
 windowSide(-1, -1.5, -.3, .9, 2.2);
-windowSide(-1, -2.75, -1.65, 3.4, 4.35);
 windowSide(1, -3.9, -2.7, .9, 2.2);
-windowSide(1, -2.75, -1.65, 3.4, 4.35);
+windowSide(1, -1.9, -1.3, .9, 2.2);
 for (const x of [-3.2, -.6, 1.6]) {     // back windows
   box(1.2, 1.3, .06, M.glass, x, 1.55, RIDGE_Z - 3.035, house, false);
   box(1.32, .06, .12, M.frame, x, 2.22, RIDGE_Z - 3.05, house); box(1.32, .06, .12, M.frame, x, .9, RIDGE_Z - 3.05, house);
 }
 
-// === Solar panels: two strings side by side, four columns by two rows each ===
+// === Solar panels: a string of nine on each side of the roof, three by three ===
 
 const panelTexture = (() => {
   const c = document.createElement('canvas');
@@ -201,19 +201,20 @@ const panelTexture = (() => {
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 8;
+  t.center.set(.5, .5); t.rotation = Math.PI / 2;      // the panels lie on their long side
   return t;
 })();
-const strings = [0, 1].map(k => {
-  const mat = new T.MeshPhysicalMaterial({ map: panelTexture, roughness: .42, metalness: .1, clearcoat: .35, clearcoatRoughness: .16, envMapIntensity: .55, emissive: 0xffb02e, emissiveMap: panelTexture, emissiveIntensity: 0 });
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 2; r++) {
-    const p = box(1.04, .04, 1.7, [M.metal, M.metal, mat, M.metal, M.metal, M.metal],
-      (k ? .14 : -.14 - 4 * 1.08) + 1.08 * (c + .5), .25, .32 + 1.76 * r + .85, southRoof);
-    p.receiveShadow = true;
+const FIELD = 1.0;      // where the panels begin, down from the ridge
+const [eastPanels, westPanels] = [eastRoof, westRoof].map(side => {
+  const mat = new T.MeshPhysicalMaterial({ map: panelTexture, roughness: .6, metalness: 0, clearcoat: .2, clearcoatRoughness: .3, envMapIntensity: .3, emissive: 0xffb02e, emissiveMap: panelTexture, emissiveIntensity: 0 });
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) {
+    box(1.7, .04, 1.04, [M.metal, M.metal, mat, M.metal, M.metal, M.metal], (c - 1) * 1.76, .25, FIELD + .52 + 1.08 * r, side);
   }
+  side.updateMatrixWorld(true);
   return mat;
 });
-southRoof.updateMatrixWorld(true);
-const onRoof = (worldX, y, down) => southRoof.localToWorld(V(worldX - HX, y, down));
+// A point on one side of the roof: how far north or south, how high above it, how far down.
+const onRoof = (side, worldZ, y, down) => side.localToWorld(V((side === eastRoof ? -1 : 1) * (worldZ - RIDGE_Z), y, down));
 
 // === Inverter, home battery and wall connector on the front wall ===
 
@@ -383,12 +384,19 @@ function flow(key, curve, parent = scene) {
   return f;
 }
 
+function stringRun(side, invX, wallY) {
+  const foot = FIELD + 3 * 1.08 + .14, edge = onRoof(side, 1.27, .24, foot);
+  return [onRoof(side, -4.7, .24, foot), edge, V(edge.x, edge.y - .5, 1.27), V(edge.x, wallY, .9), V(invX, wallY, .9), V(invX, 2.0, .93)];
+}
+
 const F = {
-  pv1: flow('solar', conduit([onRoof(-2.92, .24, 3.8), onRoof(-2.92, .24, 4.46), V(-3.1, 2.62, 1.18), V(-3.1, 2.5, .93), V(-3.1, 2.0, .93)])),
-  pv2: flow('solar', conduit([onRoof(1.8, .24, 3.8), onRoof(1.8, .2, 4.08), onRoof(-2.74, .2, 4.08), onRoof(-2.74, .24, 4.46), V(-2.9, 2.62, 1.18), V(-2.9, 2.5, .93), V(-2.9, 2.0, .93)])),
+  // Each string's cable runs along the foot of its panels, over the front edge of
+  // the roof and down the front wall to the inverter.
+  east: flow('solar', conduit(stringRun(eastRoof, -2.9, 2.96))),
+  west: flow('solar', conduit(stringRun(westRoof, -3.1, 2.96))),
   batt: flow('battery', conduit([V(-3.0, 1.28, .95), V(-3.0, .72, .95), V(-3.8, .72, 1.05)])),
-  grid: flow('grid', smooth([V(POLE.x, 5.75, POLE.z), V(5.7, 4.55, -3.9), V(4.75, 3.85, -2.2), V(4.09, 3.55, -.9)])),
-  gridWall: flow('grid', conduit([V(4.09, 3.55, -.9), V(4.09, 2.74, -.9), V(4.09, 2.74, .89), V(-2.78, 2.74, .89), V(-2.78, 2.0, .93)])),
+  grid: flow('grid', smooth([V(POLE.x, 5.75, POLE.z), V(5.7, 4.55, -3.9), V(4.95, 3.6, -2.2), V(4.47, 3.0, -.9)])),
+  gridWall: flow('grid', conduit([V(4.47, 3.0, -.9), V(4.47, 2.74, -.9), V(4.09, 2.74, -.9), V(4.09, 2.74, .89), V(-2.78, 2.74, .89), V(-2.78, 2.0, .93)])),
   home: flow('home', conduit([V(-2.72, 1.86, .95), V(-2.5, 1.86, .89), V(-2.5, 2.38, .89), V(-.98, 2.38, .89), V(-.98, 2.2, .89)], .08)),
   car: flow('car', conduit([V(-2.72, 1.62, .95), V(-2.36, 1.62, .89), V(-2.36, 2.56, .89), V(TWC.x, 2.56, .89), V(TWC.x, 1.64, .92)]), teslaParts),
   cable: flow('car', smooth([V(TWC.x, 1.14, .96), V(3.32, .62, 1.12), V(3.6, .13, 1.6), V(4.5, .11, 2.5), V(4.92, .11, 3.7), V(4.86, .16, 4.95), V(4.45, .5, 5.32), V(3.98, .9, 5.2), PORT]), teslaParts),
@@ -521,10 +529,10 @@ function setFlow(f, watts, full) {
 
 function update(s) {
   setLight(s.clock, s.cloud);
-  setFlow(F.pv1, s.pv1, s.limit / 2);
-  setFlow(F.pv2, s.pv2, s.limit / 2);
-  strings[0].emissiveIntensity = .55 * clamp(s.pv1 / s.pvMax, 0, 1);
-  strings[1].emissiveIntensity = .55 * clamp(s.pv2 / s.pvMax, 0, 1);
+  setFlow(F.east, s.east, s.limit / 2);
+  setFlow(F.west, s.west, s.limit / 2);
+  eastPanels.emissiveIntensity = .55 * clamp(s.east / s.pvMax, 0, 1);
+  westPanels.emissiveIntensity = .55 * clamp(s.west / s.pvMax, 0, 1);
   setFlow(F.batt, -s.batt, s.limit);          // the path runs from the inverter to the battery
   setFlow(F.grid, s.grid, s.limit);
   setFlow(F.gridWall, s.grid, s.limit);
@@ -548,9 +556,11 @@ function update(s) {
 
 // === Camera: drag to turn, pinch or the buttons to zoom ===
 
-const HOME_VIEW = { az: -.6, el: .36, zoom: 1, target: V(-.1, 1.75, .3) };
+// From the front and a little above, where both sides of the roof show.
+const HOME_VIEW = { az: -.26, el: .5, zoom: 1, target: V(-.1, 1.75, .3) };
 const VIEWS = {
-  solar: { az: -.32, el: .78, zoom: 2.1, target: V(-.5, 4.0, -.2) },
+  east: { az: .85, el: .72, zoom: 1.8, target: V(1.6, 4.0, -1.8) },
+  west: { az: -.85, el: .72, zoom: 1.8, target: V(-2.6, 4.0, -1.8) },
   battery: { az: -.3, el: .2, zoom: 3.3, target: V(-3.5, 1.35, 1) },
   grid: { az: .62, el: .24, zoom: 1.75, target: V(4.4, 3.3, -2.2) },
   home: { az: -.12, el: .2, zoom: 1.9, target: V(-.5, 2.1, .8) },
@@ -571,12 +581,12 @@ function goTo(v, name) {
 const zoomBy = k => { want.zoom = clamp(want.zoom * k, .7, 6); };
 
 const story = stage.querySelector('.story');
-let size = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0, storyRight: 0, storyBottom: 0 };
+let size = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0, air: 0, storyRight: 0, storyBottom: 0 };
 function measure() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const cs = getComputedStyle(stage), px = n => parseFloat(cs.getPropertyValue(n)) || 0;
-  size = { w, h, left: px('--pad-left'), right: px('--pad-right'), top: px('--pad-top'), bottom: px('--pad-bottom'), storyRight: 0, storyBottom: 0 };
+  size = { w, h, left: px('--pad-left'), right: px('--pad-right'), top: px('--pad-top'), bottom: px('--pad-bottom'), air: w < 700 ? 74 : 0, storyRight: 0, storyBottom: 0 };
   for (const el of story.children) {
     if (!el.offsetWidth) continue;
     size.storyRight = Math.max(size.storyRight, story.offsetLeft + el.offsetLeft + el.offsetWidth);
@@ -591,7 +601,8 @@ function measure() {
 }
 
 function placeCamera() {
-  const { w, h, left, right, top, bottom } = size;
+  // On a phone the labels stand in two rows above the roof; air is their room.
+  const { w, h, left, right, bottom } = size, top = size.top + size.air;
   const availW = Math.max(120, w - left - right), availH = Math.max(120, h - top - bottom);
   const tan = Math.tan(camera.fov * Math.PI / 360);
   const dist = Math.max(12.6 * h / availH, (w < 700 ? 17.5 : 21.5) * h / availW) / (2 * tan) / cam.zoom;
@@ -667,8 +678,9 @@ const ZONES = [
   ['car', new T.Box3(V(-.8, 0, 2.9), V(4.2, 1.75, 5.1))],
   ['grid', new T.Box3(V(5.8, 0, -6), V(7.5, 6.8, -4.8))],
   ['grid', new T.Box3(V(5.8, 0, 7), V(7.5, 6.8, 7.8))],
-  ['solar', new T.Box3(V(-5.2, 3.2, -2.2), V(4.2, 6, 1.4))],
-  ['home', new T.Box3(V(-5, 0, -5.2), V(4, 3.2, 1))],
+  ['east', new T.Box3(V(HX, 3.05, -5.5), V(4.4, 5.7, 1.2))],
+  ['west', new T.Box3(V(-5.4, 3.05, -5.5), V(HX, 5.7, 1.2))],
+  ['home', new T.Box3(V(-5, 0, -5.2), V(4, 3.05, 1))],
 ];
 function pick(e) {
   const r = canvas.getBoundingClientRect();
@@ -688,10 +700,11 @@ function pick(e) {
 // === Labels: HTML, tied to the model by a thin leader line ===
 
 const ANCHORS = {
-  solar: { at: V(-2.6, 5.0, -1.4), dx: -46, dy: -74 },
-  battery: { at: V(-4.4, 1.65, 1.1), dx: -104, dy: 46 },
+  east: { at: onRoof(eastRoof, -2.2, .28, FIELD + 1.6), dx: 56, dy: -96 },
+  west: { at: onRoof(westRoof, -2.2, .28, FIELD + 1.6), dx: -60, dy: -96 },
+  battery: { at: V(-4.4, 1.65, 1.1), dx: -128, dy: 46 },
   grid: { at: V(POLE.x, 6.3, POLE.z), dx: 30, dy: -54 },
-  home: { at: V(2.1, 6.1, -3.7), dx: -6, dy: -62 },
+  home: { at: CHIMNEY, dx: 0, dy: -56 },
   car: { at: V(2.3, .6, 4.95), dx: 34, dy: 86 },
 };
 const labels = [...labelLayer.querySelectorAll('[data-part]')].map(el => {
@@ -720,8 +733,11 @@ function placeLabels(dt) {
     l.el.classList.toggle('away', !show);
     l.line.style.opacity = l.dot.style.opacity = show ? '' : 0;
     if (!show) { l.x = null; continue; }
-    l.tx = clamp(l.ax + a.dx * k, left + 10 + l.w / 2, w - right - 10 - l.w / 2);
-    l.ty = clamp(l.ay + a.dy * k, (close ? 72 : top) + l.h / 2, h - Math.max(8, bottom) - l.h / 2);
+    // The roof labels stand outward, also seen from behind, and clear of the panels close up.
+    const roof = l.part === 'east' || l.part === 'west';
+    const dx = roof ? a.dx * Math.cos(cam.az) : a.dx, dy = roof && focused === l.part ? -205 : a.dy;
+    l.tx = clamp(l.ax + dx * k, left + 10 + l.w / 2, w - right - 10 - l.w / 2);
+    l.ty = clamp(l.ay + dy * k, (close ? 72 : top) + l.h / 2, h - Math.max(8, bottom) - l.h / 2);
     shown.push(l);
   }
   // Push overlapping labels apart along the shorter way.

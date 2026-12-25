@@ -87,7 +87,8 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .menu { display: flex; gap: 4px; }
 .menu a { padding: 7px 12px; border-radius: 9px; color: inherit; text-decoration: none; white-space: nowrap; }
 .menu a:hover { background: color-mix(in srgb, var(--sheet) 55%, transparent); }
-.top-right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.live { margin-right: 6px; }
 .live { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); }
 .status-dot.connected { background: var(--good); }
@@ -95,6 +96,7 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 
 .sky { display: flex; border: 0; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--sheet) 62%, transparent); }
 .sky label { position: relative; display: grid; place-items: center; min-width: 36px; height: 32px; padding: 0 10px; border-radius: 8px; cursor: pointer; }
+.top .lang { background: color-mix(in srgb, var(--sheet) 62%, transparent); }
 .sky input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .sky svg { width: 19px; height: 19px; }
 .sky label:has(:checked) { background: var(--sheet); box-shadow: 0 1px 4px rgba(10, 30, 50, .22); }
@@ -159,7 +161,7 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .tag b { grid-column: 1 / -1; order: 2; font-size: 1.28rem; font-stretch: 112%; letter-spacing: -.01em; }
 .tag-name { font-weight: 600; font-size: .87rem; }
 .tag-sub { font-size: .87rem; color: var(--soft); }
-.tag[data-part="solar"], .key-solar { --c: var(--solar); }
+.tag[data-part="east"], .tag[data-part="west"], .key-solar { --c: var(--solar); }
 .tag[data-part="battery"], .key-batt { --c: var(--batt); }
 .tag[data-part="grid"], .key-grid { --c: var(--grid); }
 .tag[data-part="home"], .key-home { --c: var(--home); }
@@ -332,7 +334,14 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 }
 @media (max-width: 920px) {
   .brand span { display: none; }
-  .top { column-gap: 16px; }
+  .top { column-gap: 12px; }
+  .menu a { padding-inline: 9px; }
+}
+@media (max-width: 760px) {
+  .top { padding-inline: 16px; column-gap: 8px; }
+  .top-right { gap: 8px; }
+  .menu { gap: 0; }
+  .menu a { padding-inline: 6px; font-size: .93rem; }
 }
 @media (max-width: 1020px) and (min-width: 661px) {
   .panel { margin: 0 28px; max-width: none; grid-template-columns: 1fr 1fr; gap: 24px 36px; }
@@ -342,19 +351,24 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 @media (max-width: 660px) {
   .stage, .stage.has-panel { --pad-top: 190px; --pad-bottom: 50px; }
   .top { flex-wrap: wrap; padding: 12px 16px; }
-  .top-right { gap: 12px; }
-  .menu { order: 3; width: 100%; margin: 0 -10px; }
-  .menu a { padding: 6px 10px; }
+  /* Two rows: status and sky, then the links and the language. */
+  .top-right { display: contents; }
+  .live { margin: 0 0 0 auto; }
+  .menu { order: 3; flex: 1 1 calc(100% - 100px); min-width: 0; gap: 0; margin-left: -7px; overflow-x: auto; }
+  .menu a { padding: 6px 7px; font-size: .93rem; }
+  .top .lang { order: 4; }
+  .top .lang label { width: 34px; height: 28px; }
   .story { left: 16px; top: 104px; width: calc(100% - 32px); }
   .story h1 { font-size: 1.35rem; }
   .limit-track { width: 96px; flex: none; }
-  #scene, .leaders { height: 580px; }
-  .stage::before { height: 580px; }
-  .tools { left: 16px; top: 528px; }
+  #scene, .leaders { height: 640px; }
+  .stage::before { height: 640px; }
+  .tools { left: 16px; top: 588px; }
   .tag { padding: 5px 10px 6px 14px; }
   .tag::before { left: 5px; }
   .tag b { font-size: 1.08rem; }
   .tag-name, .tag-sub { font-size: .8rem; }
+  .has-scene .tag[data-part="east"] .tag-sub, .has-scene .tag[data-part="west"] .tag-sub { display: none; }
   .panel { margin: 0 12px; padding: 18px; }
   .balances { grid-template-columns: 1fr; padding: 32px 16px 34px; }
   .devices { margin: 0 12px 40px; grid-template-columns: 1fr; }

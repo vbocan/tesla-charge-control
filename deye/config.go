@@ -42,6 +42,16 @@ func (b BatteryConfig) OneWayEff() float64 {
 type SolarConfig struct {
 	TotalCapacityW int `yaml:"total_capacity_w" json:"total_capacity_w"` // Total installed PV capacity in watts
 	StringCount    int `yaml:"string_count"     json:"string_count"`     // Number of PV strings (typically 2)
+	EastString     int `yaml:"east_string"      json:"east_string"`      // Which inverter input (1 or 2) the east-facing string is on
+}
+
+// EastStringNumber returns the inverter input of the east-facing string; the
+// other one faces west. Anything but 2 means 1.
+func (s SolarConfig) EastStringNumber() int {
+	if s.EastString == 2 {
+		return 2
+	}
+	return 1
 }
 
 // PerStringW returns max watts per string (evenly divided).

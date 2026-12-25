@@ -29,17 +29,17 @@ const ICONS = {
 };
 
 function fmtAgo(iso, nowMs) {
-  if (!iso) return 'never';
+  if (!iso) return tr('never');
   const s = Math.max(0, Math.round((nowMs - new Date(iso).getTime()) / 1000));
-  if (s < 5) return 'just now';
-  if (s < 60) return s + ' s ago';
-  if (s < 3600) return Math.floor(s / 60) + ' min ago';
-  if (s < 86400) return Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min ago';
-  return Math.floor(s / 86400) + ' d ago';
+  if (s < 5) return tr('just now');
+  if (s < 60) return tr('{0} s ago', s);
+  if (s < 3600) return tr('{0} min ago', Math.floor(s / 60));
+  if (s < 86400) return tr('{0} h {1} min ago', Math.floor(s / 3600), Math.floor(s % 3600 / 60));
+  return tr('{0} d ago', Math.floor(s / 86400));
 }
 
 function fmtMs(ms) {
-  return ms >= 1000 ? (ms / 1000).toFixed(2) + ' s' : ms + ' ms';
+  return ms >= 1000 ? num(ms / 1000, 2) + ' s' : ms + ' ms';
 }
 
 // Half-circle gauge, 180° sweep, value 0-100.
@@ -59,7 +59,7 @@ function gaugeSvg(pct, hasData) {
   }
   let label = '–';
   if (hasData) {
-    const shown = pct >= 99.95 ? '100' : pct.toFixed(pct >= 99 ? 2 : 1);
+    const shown = pct >= 99.95 ? '100' : num(pct, pct >= 99 ? 2 : 1);
     label = shown + '<tspan font-size="16">%</tspan>';
   }
   return '<svg viewBox="0 0 220 120" class="gauge">' +
@@ -73,16 +73,16 @@ function hoursStrip(hours) {
   hours.forEach((h, i) => {
     const total = h.ok + h.fail;
     const ago = hours.length - 1 - i;
-    const when = ago === 0 ? 'this hour' : ago + ' h ago';
-    let cls = 'none', tip = when + ': no data';
+    const when = ago === 0 ? tr('this hour') : tr('{0} h ago', ago);
+    let cls = 'none', tip = tr('{0}: no data', when);
     if (total > 0) {
       const pct = h.ok / total * 100;
       cls = pct >= 99 ? 'good' : pct >= 95 ? 'warn' : 'bad';
-      tip = when + ': ' + pct.toFixed(1) + '% (' + h.fail + ' failed of ' + total + '), avg ' + fmtMs(h.avg_ms);
+      tip = tr('{0}: {1}% ({2} failed of {3}), avg {4}', when, num(pct, 1), h.fail, total, fmtMs(h.avg_ms));
     }
     html += '<span class="bar ' + cls + '" title="' + escapeHtml(tip) + '"></span>';
   });
-  return html + '</div><div class="strip-axis"><span>24 h ago</span><span>now</span></div>';
+  return html + '</div><div class="strip-axis"><span>' + tr('24 h ago') + '</span><span>' + tr('now') + '</span></div>';
 }
 
 function stat(label, value, cls) {
@@ -94,35 +94,36 @@ function renderPanel(cfg, st) {
   // The icon tile takes the gauge's health colour, grey when there is nothing to judge.
   const tone = st && st.total > 0 ? (st.percent >= 99 ? 'good' : st.percent >= 95 ? 'warn' : 'bad') : 'none';
   let html = '<div class="panel-head"><div class="icon-tile ' + tone + '">' + ICONS[cfg.key] + '</div>' +
-    '<div><h2>' + cfg.title + '</h2><div class="panel-sub">' + cfg.sub + '</div></div></div>';
-  if (!st) return html + '<p class="empty">Not configured.</p>';
+    '<div><h2>' + cfg.title() + '</h2><div class="panel-sub">' + cfg.sub() + '</div></div></div>';
+  if (!st) return html + '<p class="empty">' + tr('Not configured.') + '</p>';
   const nowMs = new Date(st.server_time).getTime();
   const has = st.total > 0;
   html += gaugeSvg(st.percent, has);
   html += '<div class="stats">' +
-    stat('Avg response', has && st.ok ? fmtMs(st.avg_ms) : '–') +
-    stat('Slowest', has && st.ok ? fmtMs(st.max_ms) : '–') +
-    stat('Reads', st.total.toLocaleString()) +
-    stat('Failed', st.fail.toLocaleString(), st.fail ? 'bad' : '') +
+    stat(tr('Avg response'), has && st.ok ? fmtMs(st.avg_ms) : '–') +
+    stat(tr('Slowest'), has && st.ok ? fmtMs(st.max_ms) : '–') +
+    stat(tr('Reads'), st.total.toLocaleString(I18N.locale)) +
+    stat(tr('Failed'), st.fail.toLocaleString(I18N.locale), st.fail ? 'bad' : '') +
     '</div>';
-  const streak = st.streak_n ? st.streak_n.toLocaleString() + (st.streak_ok ? ' good' : ' failed') + ' in a row' : '';
+  const streakN = st.streak_n.toLocaleString(I18N.locale);
+  const streak = !st.streak_n ? '' : st.streak_ok ? tr('{0} good in a row', streakN) : tr('{0} failed in a row', streakN);
   html += '<div class="seen">' +
-    '<div><span class="dot good"></span>Last good <b>' + fmtAgo(st.last_ok, nowMs) + '</b></div>' +
-    '<div><span class="dot bad"></span>Last failure <b>' + fmtAgo(st.last_fail, nowMs) + '</b></div>' +
+    '<div><span class="dot good"></span>' + tr('Last good') + ' <b>' + fmtAgo(st.last_ok, nowMs) + '</b></div>' +
+    '<div><span class="dot bad"></span>' + tr('Last failure') + ' <b>' + fmtAgo(st.last_fail, nowMs) + '</b></div>' +
     (streak ? '<div class="streak ' + (st.streak_ok ? 'good' : 'bad') + '">' + streak + '</div>' : '') +
     '</div>';
   html += hoursStrip(st.hours);
   if (st.top_errors.length) {
-    html += '<h3>Why reads fail</h3><ul class="errors">';
+    html += '<h3>' + tr('Why reads fail') + '</h3><ul class="errors">';
     st.top_errors.forEach(e => {
       html += '<li><span class="count">' + e.count + '&times;</span>' + escapeHtml(e.error || 'error') + '</li>';
     });
     html += '</ul>';
   }
   if (st.failures.length) {
-    html += '<details><summary>Recent failures (' + st.failures.length + ')</summary><div class="fails">';
+    html += '<details><summary>' + tr('Recent failures ({0})', st.failures.length) + '</summary><div class="fails">';
     st.failures.slice(0, 50).forEach(f => {
-      html += '<div class="fail-row"><span>' + escapeHtml(new Date(f.time).toLocaleTimeString()) + '</span>' +
+      html += '<div class="fail-row"><span>' + escapeHtml(new Date(f.time).toLocaleTimeString(I18N.locale)) + '</span>' +
         '<span>' + fmtMs(f.duration_ms) + '</span><span>' + escapeHtml(f.error) + '</span></div>';
     });
     html += '</div></details>';
@@ -131,19 +132,25 @@ function renderPanel(cfg, st) {
 }
 
 function startLinkHealth(endpoint, panels) {
+  let data = null;
+  function draw() {
+    if (!data) return;
+    panels.forEach(p => {
+      const el = document.getElementById(p.key);
+      // Keep an opened failures list open across refreshes.
+      const open = el.querySelector('details[open]') !== null;
+      el.innerHTML = renderPanel(p, data[p.key]);
+      if (open) el.querySelector('details').open = true;
+    });
+  }
   async function refresh() {
     try {
       const r = await fetch(endpoint, { cache: 'no-store' });
-      const data = await r.json();
-      panels.forEach(p => {
-        const el = document.getElementById(p.key);
-        // Keep an opened failures list open across refreshes.
-        const open = el.querySelector('details[open]') !== null;
-        el.innerHTML = renderPanel(p, data[p.key]);
-        if (open) el.querySelector('details').open = true;
-      });
+      data = await r.json();
+      draw();
     } catch (e) { /* keep the last picture; try again next tick */ }
   }
+  I18N.onChange(draw);
   refresh();
   setInterval(refresh, 3000);
 }

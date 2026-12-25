@@ -18,6 +18,7 @@
       document.documentElement.setAttribute('data-theme', t);
     })();
   </script>
+  <link rel="stylesheet" href="/web/lang.css">
   <style>
     :root {
       --bg: #101C33;
@@ -192,6 +193,7 @@
   <div class="header">
     <a href="/">&larr; Back to dashboard</a>
     <h1>Charging Decision Log</h1>
+    <fieldset class="lang"></fieldset>
   </div>
   <div class="card">
     <div class="toolbar">
@@ -207,9 +209,10 @@
       <label>Filter mode:</label>
       <select id="filterMode">
         <option value="">All</option>
-        <option value="solar">Solar</option>
-        <option value="forced">Forced</option>
-        <option value="off">Off</option>
+        <option value="solar">Solar, battery first</option>
+        <option value="nobattery">Solar, car first</option>
+        <option value="max">Max, any source</option>
+        <option value="idle">Idle, car decides</option>
       </select>
       <label>Source:</label>
       <select id="filterSource">
@@ -223,6 +226,7 @@
     <div id="logBody"></div>
   </div>
   </div>
+  <script src="/web/i18n.js"></script>
   <script>
     let allEntries = [];
 
@@ -235,11 +239,16 @@
         })
         .catch(err => {
           document.getElementById('logBody').innerHTML =
-            '<p class="empty">Error: ' + err.message + '</p>';
+            '<p class="empty">' + escapeHtml(tr('Error: {0}', err.message)) + '</p>';
         });
     }
 
+    const escapeHtml = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+
     function renderLog() {
+      const statuses = {charging: tr('charging'), waiting: tr('waiting'), stopping: tr('stopping'), idle: trIn('log', 'idle'), error: tr('error')};
+      const modes = {solar: tr('Solar, battery first'), nobattery: tr('Solar, car first'), max: tr('Max, any source'), idle: tr('Idle, car decides')};
+
       const statusFilter = document.getElementById('filterStatus').value;
       const modeFilter = document.getElementById('filterMode').value;
       const sourceFilter = document.getElementById('filterSource').value;
@@ -250,33 +259,33 @@
       if (sourceFilter) filtered = filtered.filter(e => e.source === sourceFilter);
 
       document.getElementById('logCount').textContent =
-        filtered.length + ' of ' + allEntries.length + ' entries';
+        tr('{0} of {1} entries', filtered.length, allEntries.length);
 
       if (filtered.length === 0) {
         document.getElementById('logBody').innerHTML =
-          '<p class="empty">No matching log entries.</p>';
+          '<p class="empty">' + tr('No matching log entries.') + '</p>';
         return;
       }
 
       let html = '<table><thead><tr>';
-      html += '<th>Timestamp</th><th>Source</th><th>Mode</th><th>Status</th>';
-      html += '<th>Amps</th><th>Power</th><th>Available</th><th>Reason</th>';
+      html += [tr('Timestamp'), tr('Source'), tr('Mode'), tr('Status'), tr('Amps'), tr('Power'), tr('Available'), tr('Reason')]
+        .map(name => '<th>' + name + '</th>').join('');
       html += '</tr></thead><tbody>';
 
       filtered.forEach(e => {
         const cls = 'status-' + e.status;
         const srcCls = 'source-' + (e.source || 'auto');
-        const srcLabel = (e.source || 'auto') === 'user' ? 'USER' : 'auto';
-        const mode = e.mode.replace(/_/g, ' ');
+        const srcLabel = (e.source || 'auto') === 'user' ? tr('USER') : tr('auto');
+        const mode = modes[e.mode] || escapeHtml(e.mode);
         html += '<tr>';
         html += '<td>' + e.ts + '</td>';
         html += '<td class="' + srcCls + '">' + srcLabel + '</td>';
         html += '<td>' + mode + '</td>';
-        html += '<td class="' + cls + '">' + e.status + '</td>';
+        html += '<td class="' + cls + '">' + (statuses[e.status] || escapeHtml(e.status)) + '</td>';
         html += '<td>' + e.amps + ' A</td>';
         html += '<td>' + e.power_w + ' W</td>';
         html += '<td>' + e.available_w + ' W</td>';
-        html += '<td class="reason">' + e.reason + '</td>';
+        html += '<td class="reason">' + escapeHtml(I18N.server(e.reason)) + '</td>';
         html += '</tr>';
       });
 
@@ -288,6 +297,7 @@
     document.getElementById('filterMode').addEventListener('change', renderLog);
     document.getElementById('filterSource').addEventListener('change', renderLog);
     document.getElementById('refreshBtn').addEventListener('click', loadLog);
+    I18N.onChange(() => { if (allEntries.length) renderLog(); });
     loadLog();
   </script>
 </body>

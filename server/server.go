@@ -14,6 +14,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,7 +25,7 @@ import (
 	"github.com/vbocan/tesla-charge-control/tesla"
 )
 
-//go:embed web/style.css web/app.js web/scene.js web/car.js web/tesla-logo.png web/debug.css web/debug.js web/vendor
+//go:embed web/style.css web/lang.css web/i18n.js web/app.js web/scene.js web/car.js web/tesla-logo.png web/debug.css web/debug.js web/vendor
 var staticFS embed.FS
 
 //go:embed web/index.html
@@ -70,6 +71,7 @@ type PageData struct {
 	BattMaxChargeW    int
 	BattMaxDischargeW int
 	PVPerStringW      int
+	PVEastString      int
 	MaxOutputW        int
 	TeslaEnabled      bool
 	TeslaMaxAmps      int
@@ -254,6 +256,7 @@ func (s *server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		BattMaxChargeW:    s.cfg.Battery.MaxChargeW(),
 		BattMaxDischargeW: s.cfg.Battery.MaxDischargeW(),
 		PVPerStringW:      s.cfg.Solar.PerStringW(),
+		PVEastString:      s.cfg.Solar.EastStringNumber(),
 		MaxOutputW:        s.cfg.MaxOutputW,
 		TeslaEnabled:      s.cfg.Tesla.Enabled,
 		TeslaMaxAmps:      s.cfg.Tesla.MaxAmps,
@@ -563,17 +566,23 @@ func isPrivateAddr(addr string) bool {
 
 func (s *server) handleLogPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(logHTML))
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Write([]byte(s.versioned(logHTML)))
 }
 
 func (s *server) handleDebugPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
-	// Version the script and stylesheet as the dashboard does, or a CDN keeps
-	// serving the old debug.js next to this page and the page stays empty.
-	v := "?v=" + s.assetVer
-	page := strings.NewReplacer("/web/debug.js", "/web/debug.js"+v, "/web/debug.css", "/web/debug.css"+v).Replace(debugHTML)
-	w.Write([]byte(page))
+	w.Write([]byte(s.versioned(debugHTML)))
+}
+
+var pageAsset = regexp.MustCompile(`"/web/[a-z0-9]+\.(?:js|css)`)
+
+// versioned adds the asset version to the scripts and stylesheets of a page, as
+// the dashboard does, or a CDN keeps serving an old debug.js next to a new page
+// and the page stays empty.
+func (s *server) versioned(page string) string {
+	return pageAsset.ReplaceAllString(page, "${0}?v="+s.assetVer)
 }
 
 // handleDebugLink returns the 24-hour health of the inverter and wall connector

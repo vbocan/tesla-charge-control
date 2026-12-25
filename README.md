@@ -56,7 +56,7 @@ Grid outage → the car stops, so the battery keeps the house running. Inverter 
 Tesla's official [vehicle-command](https://github.com/teslamotors/vehicle-command) protocol, paired as a phone key from the dashboard. Proactive wake-ups, an async newest-wins command queue, back-off on a weak link.
 
 **📊 A dashboard you'll actually look at**<br>
-A 3D model of the house you can turn, with live energy moving along the wiring, lit by the sun's real position. Works on a phone. A decision log explains every change; link-health gauges show the last 24 h of the inverter and wall-connector links.
+A 3D model of the house you can turn, with live energy moving along the wiring, lit by the sun's real position. The east and the west roof each show their own string: the morning comes in from one side, the evening from the other. Every page is in English and Romanian; the flags in the header switch between them. Works on a phone. A decision log explains every change; link-health gauges show the last 24 h of the inverter and wall-connector links.
 
 **🌍 Remote access without open ports**<br>
 Optional Cloudflare Tunnel behind Cloudflare Access, with the app re-verifying the Access token itself. One script sets it all up.

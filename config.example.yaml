@@ -24,6 +24,9 @@ battery:
 solar:
   total_capacity_w: 8000      # installed PV capacity in W
   string_count: 2             # number of PV strings (used to scale the per-string gauges)
+  east_string: 1              # inverter input (1 or 2) of the string on the east roof; the
+                              # other is drawn on the west roof. In the morning sun the east
+                              # string produces more.
 
 projection:
   window_s: 300               # rolling window for the battery time-to-full/empty projection

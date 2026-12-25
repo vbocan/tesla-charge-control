@@ -21,6 +21,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/web/style.css?v={{.AssetVersion}}">
+  <link rel="stylesheet" href="/web/lang.css?v={{.AssetVersion}}">
 </head>
 <body>
 
@@ -42,6 +43,7 @@
         <label title="Always daytime"><input type="radio" name="sky" value="day"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.2 1.2M14 14l1.2 1.2M4.8 15.2 6 14M14 6l1.2-1.2"/></svg><span class="sr">Day</span></label>
         <label title="Always night"><input type="radio" name="sky" value="night"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.2 11.8A6.7 6.7 0 1 1 8.2 3.8a5.4 5.4 0 0 0 8 8z"/></svg><span class="sr">Night</span></label>
       </fieldset>
+      <fieldset class="lang"></fieldset>
     </div>
   </header>
 
@@ -62,7 +64,8 @@
       </div>
 
       <div class="labels" id="labels">
-        <button type="button" class="tag" data-part="solar"><span class="tag-name">Solar</span><b id="pfSolar">--</b><span class="tag-sub" id="pfSolarSub">&nbsp;</span></button>
+        <button type="button" class="tag" data-part="west"><span class="tag-name">West roof</span><b id="pfWest">--</b><span class="tag-sub" id="pfWestSub">&nbsp;</span></button>
+        <button type="button" class="tag" data-part="east"><span class="tag-name">East roof</span><b id="pfEast">--</b><span class="tag-sub" id="pfEastSub">&nbsp;</span></button>
         <button type="button" class="tag" data-part="grid"><span class="tag-name">Grid</span><b id="pfGrid">--</b><span class="tag-sub" id="pfGridSub">&nbsp;</span></button>
         <button type="button" class="tag" data-part="battery"><span class="tag-name">Battery</span><b id="pfBatt">--</b><span class="tag-sub" id="pfBattSub">&nbsp;</span></button>
         <button type="button" class="tag" data-part="home"><span class="tag-name">Home</span><b id="pfHouse">--</b><span class="tag-sub" id="pfHouseSub">&nbsp;</span></button>
@@ -151,13 +154,13 @@
           <p class="big"><b id="solarGaugeVal">-- W</b> <span id="solarGaugeLabel">&nbsp;</span></p>
         </div>
         <div class="meters">
-          <div class="string" title="PV string 1 against its rated output"><span>PV1</span><div class="meter"><i id="pv1Bar"></i></div><b id="pv1Watt">-- W</b></div>
-          <div class="string" title="PV string 2 against its rated output"><span>PV2</span><div class="meter"><i id="pv2Bar"></i></div><b id="pv2Watt">-- W</b></div>
+          <div class="string" title="The string on the east roof against its rated output"><span>East</span><div class="meter"><i id="eastBar"></i></div><b id="eastWatt">-- W</b></div>
+          <div class="string" title="The string on the west roof against its rated output"><span>West</span><div class="meter"><i id="westBar"></i></div><b id="westWatt">-- W</b></div>
         </div>
         <div class="trend" id="trSolar"></div>
         <dl class="rows">
-          <div title="DC voltage of each PV string"><dt>Voltage</dt><dd><span id="pv1Volt">--</span> <span id="pv2Volt">--</span></dd></div>
-          <div title="DC current of each PV string"><dt>Current</dt><dd><span id="pv1Amp">--</span> <span id="pv2Amp">--</span></dd></div>
+          <div title="DC voltage of the east and the west string"><dt>Voltage</dt><dd><span id="eastVolt">--</span> <span id="westVolt">--</span></dd></div>
+          <div title="DC current of the east and the west string"><dt>Current</dt><dd><span id="eastAmp">--</span> <span id="westAmp">--</span></dd></div>
           <div><dt>Sunrise, sunset</dt><dd id="sunTimes">--</dd></div>
         </dl>
       </article>
@@ -169,7 +172,7 @@
         </div>
         <div class="meters">
           <div class="twoway" title="Left: the battery supplies the house. Right: surplus is stored in the battery."><div class="meter"><i id="battBar"></i></div><p><span>Discharge</span><span>Charge</span></p></div>
-          <div class="string" title="State of charge"><span>Charge</span><div class="meter"><i id="socBar"></i></div><b id="socBarLabel">--%</b></div>
+          <div class="string" title="State of charge"><span data-ctx="level">Charge</span><div class="meter"><i id="socBar"></i></div><b id="socBarLabel">--%</b></div>
         </div>
         <div class="trend" id="trBatt"></div>
         <dl class="rows">
@@ -244,12 +247,12 @@
         <button type="button" class="modal-close" id="pairClose" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="modal-lead">Enroll this controller as a <b>Phone Key</b> on the vehicle so it can send charging commands over BLE. A fresh key pair is generated on every pairing.</p>
+        <p class="modal-lead" data-i18n>Enroll this controller as a <b>Phone Key</b> on the vehicle so it can send charging commands over BLE. A fresh key pair is generated on every pairing.</p>
         <ol class="modal-steps">
-          <li>Click <b>Start pairing</b> below.</li>
+          <li data-i18n>Click <b>Start pairing</b> below.</li>
           <li>Walk to the car and sit inside (or stand nearby).</li>
-          <li>Tap your <b>NFC keycard</b> on the center-console tray.</li>
-          <li>Tap <b>Confirm</b> on the vehicle touchscreen.</li>
+          <li data-i18n>Tap your <b>NFC keycard</b> on the center-console tray.</li>
+          <li data-i18n>Tap <b>Confirm</b> on the vehicle touchscreen.</li>
         </ol>
         <div class="modal-log" id="pairLog" style="display:none"></div>
       </div>
@@ -269,12 +272,14 @@
       battMaxChargeW: {{.BattMaxChargeW}},
       battMaxDischargeW: {{.BattMaxDischargeW}},
       pvPerStringW: {{.PVPerStringW}},
+      pvEastString: {{.PVEastString}},
       maxOutputW: {{.MaxOutputW}},
       teslaEnabled: {{.TeslaEnabled}},
       teslaMaxAmps: {{.TeslaMaxAmps}},
       teslaGridVoltage: {{.TeslaGridVoltage}},
     };
   </script>
+  <script src="/web/i18n.js?v={{.AssetVersion}}"></script>
   <script src="/web/app.js?v={{.AssetVersion}}"></script>
   <script type="module" src="/web/scene.js?v={{.AssetVersion}}"></script>
 </body>

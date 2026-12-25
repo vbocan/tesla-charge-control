@@ -19,23 +19,26 @@
     })();
   </script>
   <link rel="stylesheet" href="/web/debug.css">
+  <link rel="stylesheet" href="/web/lang.css">
 </head>
 <body>
   <div class="container">
     <div class="header">
       <a href="/">&larr; Back to dashboard</a>
       <h1>Link health, last 24 hours</h1>
+      <fieldset class="lang"></fieldset>
     </div>
     <div class="panels">
       <section class="panel" id="inverter"></section>
       <section class="panel" id="twc"></section>
     </div>
   </div>
+  <script src="/web/i18n.js"></script>
   <script src="/web/debug.js"></script>
   <script>
     startLinkHealth('/api/debug/link', [
-      { key: 'inverter', title: 'Inverter', sub: 'Solarman logger reads' },
-      { key: 'twc', title: 'Wall Connector', sub: 'Vitals polls' },
+      { key: 'inverter', title: () => tr('Inverter'), sub: () => tr('Solarman logger reads') },
+      { key: 'twc', title: () => tr('Wall Connector'), sub: () => tr('Vitals polls') },
     ]);
   </script>
 </body>

@@ -318,7 +318,8 @@ func (d *demoSim) step(dt float64) {
 	if outage {
 		pv, battW, gridW = islanded(pv, battW, gridW)
 	}
-	d.pv1, d.pv2 = pv*0.53, pv*0.47
+	east := eastShare((h - demoSunrise) / (demoSunset - demoSunrise))
+	d.pv1, d.pv2 = pv*east, pv*(1-east)
 	d.battW, d.gridW = battW, gridW
 	d.gridV = 230.6 + 0.0005*math.Max(0, -gridW) - 0.0009*math.Max(0, gridW) + 0.3*r.NormFloat64()
 
@@ -346,6 +347,17 @@ func (d *demoSim) step(dt float64) {
 	d.carSoC += carW * 0.92 * hrs / (demoCarKWh * 1000) * 100
 	d.sessionWh += carW * hrs
 	d.lifetimeWh += carW * hrs
+}
+
+// eastShare is the part of the production that comes from the east roof, t being
+// how much of the daylight has passed (0 at sunrise, 1 at sunset). Two roofs
+// pitched 28 degrees; the side turned away from a low sun gets only sky light.
+func eastShare(t float64) float64 {
+	const pitch, sky = 28 * math.Pi / 180, 0.06
+	a := math.Pi * math.Max(0, math.Min(1, t))
+	up, across := math.Sin(a)*math.Cos(pitch), math.Cos(a)*math.Sin(pitch)
+	east, west := math.Max(0, up+across)+sky, math.Max(0, up-across)+sky
+	return east / (east + west)
 }
 
 // islanded turns the flows of a connected house into those of a house cut off

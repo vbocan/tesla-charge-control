@@ -2,6 +2,7 @@ package main
 
 import (
 	"html/template"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -64,6 +65,8 @@ func TestStaticAssetsAreServedWithQueryAndMustRevalidate(t *testing.T) {
 		"/web/style.css?v=abc": "text/css",
 		"/web/app.js?v=abc":    "javascript",
 		"/web/app.js":          "javascript",
+		"/web/i18n.js":         "javascript",
+		"/web/lang.css":        "text/css",
 		"/web/scene.js?v=abc":  "javascript",
 		"/web/car.js?v=abc":    "javascript",
 	} {
@@ -137,6 +140,33 @@ func TestDemoOutageCutsTheGrid(t *testing.T) {
 		}
 		if got, want := pv+batt, c.pv+c.batt+c.grid; got != want {
 			t.Errorf("%+v: supply %.0f W, want %.0f W", c, got, want)
+		}
+	}
+}
+
+// The east roof carries the morning and the west roof the evening.
+func TestDemoSunMovesFromEastToWest(t *testing.T) {
+	if e := eastShare(0.1); e < 0.8 {
+		t.Errorf("just after sunrise the east roof makes %.0f%%, want most of it", e*100)
+	}
+	if e := eastShare(0.5); math.Abs(e-0.5) > 0.01 {
+		t.Errorf("at noon the east roof makes %.0f%%, want half", e*100)
+	}
+	if e := eastShare(0.9); e > 0.2 {
+		t.Errorf("just before sunset the east roof makes %.0f%%, want little", e*100)
+	}
+}
+
+// The page must learn which inverter input faces east, or it would show the
+// morning sun on the wrong side of the roof.
+func TestPageKnowsTheEastString(t *testing.T) {
+	for east, want := range map[int]string{0: "pvEastString: 1", 1: "pvEastString: 1", 2: "pvEastString: 2"} {
+		s := newIndexServer(t)
+		s.cfg.Solar.EastString = east
+		w := httptest.NewRecorder()
+		s.handleIndex(w, httptest.NewRequest("GET", "/", nil))
+		if !strings.Contains(strings.Join(strings.Fields(w.Body.String()), " "), want) {
+			t.Errorf("east_string %d: the page does not say %q", east, want)
 		}
 	}
 }
