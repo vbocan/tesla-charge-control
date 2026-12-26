@@ -1,7 +1,8 @@
 // The 3D scene: a model of the house on a turntable, with the solar roof, the
 // inverter and home battery on the front wall, the street's power line and the
 // car. Energy runs along the wiring as moving pulses: their direction is the
-// direction of the energy, and more power makes them faster and the line thicker.
+// direction of the energy, their speed is the power as a share of the inverter's
+// maximum output, on one scale for every wire. More power also makes the line thicker.
 //
 // app.js feeds it through window.EnergyScene.update() and keeps working without
 // it: if WebGL or this module is missing, the page shows the same numbers as text.
@@ -522,6 +523,11 @@ function setLight(clock, cloud) {
 
 let presence = 1, presenceGoal = 1, plugged = true, socGoal = 0;
 
+// Pulses move at SPEED_MAX metres a second at the inverter's maximum output, in
+// proportion below it and no faster above it. SPEED_MIN only keeps a trickle
+// (under about 200 W of 6 kW) from looking frozen.
+const SPEED_MAX = 2.4, SPEED_MIN = .08;
+
 function setFlow(f, watts, full) {
   f.watts = watts;
   f.power = clamp(Math.abs(watts) / full, 0, 1);
@@ -530,8 +536,8 @@ function setFlow(f, watts, full) {
 
 function update(s) {
   setLight(s.clock, s.cloud);
-  setFlow(F.east, s.east, s.limit / 2);
-  setFlow(F.west, s.west, s.limit / 2);
+  setFlow(F.east, s.east, s.limit);
+  setFlow(F.west, s.west, s.limit);
   eastPanels.emissiveIntensity = .55 * clamp(s.east / s.pvMax, 0, 1);
   westPanels.emissiveIntensity = .55 * clamp(s.west / s.pvMax, 0, 1);
   setFlow(F.batt, -s.batt, s.limit);          // the path runs from the inverter to the battery
@@ -832,7 +838,7 @@ function frame(now) {
     const r = .03 + .062 * Math.sqrt(p);
     f.core.uRadius.value = f.ghost.uRadius.value = r;
     f.halo.uRadius.value = r + .05 + .12 * Math.sqrt(p);
-    if (!still) f.shared.uPhase.value += f.shared.uDir.value * dt * (.35 + 2.6 * p);
+    if (!still) f.shared.uPhase.value += f.shared.uDir.value * dt * Math.max(SPEED_MAX * p, SPEED_MIN * f.on);
   }
   const u = socBar.uniforms;
   u.uSoc.value = mix(u.uSoc.value, socGoal, soft);
