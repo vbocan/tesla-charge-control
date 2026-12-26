@@ -414,7 +414,7 @@ function sunClock(sun) {
   if (skyMode === 'day') return {h: 10.2, rise: 6, set: 20};
   if (skyMode === 'night') return {h: 0.5, rise: 6, set: 20};
   if (!sun) return {h: 12, rise: 6, set: 20};
-  return {h: sun.now_h, rise: sun.sunrise_h, set: sun.sunset_h};
+  return {h: sun.now_h, rise: sun.sunrise_h, set: sun.sunset_h, az: sun.azimuth, el: sun.elevation};
 }
 
 function applySky(sun) {

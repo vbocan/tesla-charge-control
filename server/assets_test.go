@@ -126,6 +126,16 @@ func TestDemoReportsItsOwnClock(t *testing.T) {
 	}
 }
 
+// The demo's sun must stand on the horizon at the demo's own sunrise and sunset,
+// or the shadows would disagree with the sky.
+func TestDemoSunMatchesItsDay(t *testing.T) {
+	for _, h := range []float64{demoSunrise, demoSunset} {
+		if _, el := demoSunAt(h); math.Abs(el+0.833) > 0.3 {
+			t.Errorf("at %.1f h the sun stands at %.2f degrees, want the horizon", h, el)
+		}
+	}
+}
+
 // With the grid down nothing may cross the meter, and what the house and the
 // battery receive must still equal what the sun and the battery give.
 func TestDemoOutageCutsTheGrid(t *testing.T) {

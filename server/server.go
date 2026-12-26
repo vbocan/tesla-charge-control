@@ -60,6 +60,8 @@ type SunInfo struct {
 	SunriseH  float64 `json:"sunrise_h"`
 	SunsetH   float64 `json:"sunset_h"`
 	IsDaytime bool    `json:"is_daytime"`
+	Azimuth   float64 `json:"azimuth"`   // degrees clockwise from north
+	Elevation float64 `json:"elevation"` // degrees above the horizon
 }
 
 // PageData is passed to the Go HTML template.
@@ -92,9 +94,11 @@ type inverterSource interface {
 }
 
 // sunClock is implemented by an inverter source that keeps its own time of day
-// (the -demo house). It returns the time, sunrise and sunset in hours.
+// (the -demo house). SunClock returns the time, sunrise and sunset in hours;
+// SunPosition returns the sun's azimuth and elevation in degrees at that time.
 type sunClock interface {
 	SunClock() (now, sunrise, sunset float64)
+	SunPosition() (azimuth, elevation float64)
 }
 
 type server struct {
@@ -490,8 +494,10 @@ func (s *server) pollLoop() {
 		sunriseH, sunsetH := deye.SunTimes(s.cfg.Location.Latitude, s.cfg.Location.Longitude)
 		now := time.Now()
 		nowH := float64(now.Hour()) + float64(now.Minute())/60 + float64(now.Second())/3600
+		sunAz, sunEl := deye.SunPosition(s.cfg.Location.Latitude, s.cfg.Location.Longitude, now)
 		if c, ok := s.inv.(sunClock); ok {
 			nowH, sunriseH, sunsetH = c.SunClock()
+			sunAz, sunEl = c.SunPosition()
 		}
 
 		payload := DashboardPayload{
@@ -510,6 +516,8 @@ func (s *server) pollLoop() {
 				SunriseH:  math.Round(sunriseH*100) / 100,
 				SunsetH:   math.Round(sunsetH*100) / 100,
 				IsDaytime: sunriseH <= nowH && nowH <= sunsetH,
+				Azimuth:   math.Round(sunAz*10) / 10,
+				Elevation: math.Round(sunEl*10) / 10,
 			},
 			Tesla: teslaStatus,
 		}

@@ -466,22 +466,30 @@ const FLOW_COLORS = {
   night: { solar: '#f0ac2c', battery: '#25c795', grid: '#dd6cc0', car: '#4aa6f5', home: '#d3dfe8', idle: '#4d5c70' },
 };
 
+// The direction to the sun, from its azimuth (clockwise from north) and elevation
+// in degrees. North is -z. The sun stops just above the horizon: any lower and the
+// shadows would run off the model.
+const LOWEST_SUN = 5;
+function sunDirection(az, el) {
+  const a = az * Math.PI / 180, b = Math.max(LOWEST_SUN, el) * Math.PI / 180;
+  return V(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b));
+}
+
 let lightKey = '';
 let darkUI = false;
+// Without a position (the switch held at day), the sun stands at mid-morning.
 function setLight(clock, cloud) {
-  const { h, rise, set } = clock;
+  const { h, rise, set, az = 138, el = 42 } = clock;
   const day = Math.max(.5, set - rise);
   const t = (h - rise) / day;
   // Below the horizon the same curve runs on, so dusk fades into night.
   const e = t >= 0 && t <= 1 ? Math.sin(Math.PI * t) : -Math.min(1, (t < 0 ? -t : t - 1) * day / 3);
-  const key = e.toFixed(2) + '|' + cloud.toFixed(1) + '|' + t.toFixed(2);
+  const key = e.toFixed(2) + '|' + cloud.toFixed(1) + '|' + az.toFixed(0) + '|' + el.toFixed(0);
   if (key === lightKey) return;
   lightKey = key;
 
   const s = skyAt(e), night = e < -.04;
-  const a = Math.PI * clamp(t, .06, .94);
-  const dir = night ? V(-.55, .85, .5) : V(Math.cos(a) * .95, .28 + .6 * Math.max(0, e), .62);
-  dir.normalize();
+  const dir = night ? V(-.55, .85, .5).normalize() : sunDirection(az, el);
   sun.position.copy(dir).multiplyScalar(32);
   sun.color.copy(s.sun);
   sun.intensity = s.power * (night ? 1 : mix(.45, 1, cloud));
@@ -728,7 +736,8 @@ const ANCHORS = {
   west: { at: onRoof(westRoof, -2.2, .28, FIELD + 1.6), dx: -60, dy: -96 },
   battery: { at: V(-4.4, 1.65, 1.1), dx: -128, dy: 46 },
   grid: { at: V(POLE.x, 6.3, POLE.z), dx: 30, dy: -54 },
-  home: { at: V(3.85, 2.2, .85), dx: 126, dy: -22 },
+  // On the attic window, where the house cable ends.
+  home: { at: V(HX, 3.95, .9), dx: 0, dy: 0 },
   car: { at: V(2.3, .6, 4.95), dx: 34, dy: 86 },
 };
 const labels = [...labelLayer.querySelectorAll('[data-part]')].map(el => {

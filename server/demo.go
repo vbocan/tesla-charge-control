@@ -40,6 +40,8 @@ const (
 	demoPVPeakW     = 7400.0          // clear-sky peak of the 8 kWp array
 	demoSunrise     = 6.4             // hours
 	demoSunset      = 19.8            // hours
+	demoLatitude    = 48.14           // degrees
+	demoDeclination = 8.2             // the sun's, degrees; gives the day length above at this latitude
 	demoBattKWh     = 10.0            // home battery
 	demoBattMaxW    = 5000.0          // battery charge/discharge limit
 	demoBattStart   = 93.5            // home battery SoC at start, %
@@ -158,7 +160,7 @@ func demoConfig(dir, twcURL string) deye.Config {
 		Battery:       deye.BatteryConfig{CapacityKWh: demoBattKWh, MinSOC: 25, RoundTripEff: 0.94, NominalVoltage: 52, ChargeCurrentLimit: 100, DischargeCurrentLimit: 100},
 		Solar:         deye.SolarConfig{TotalCapacityW: 8000, StringCount: 2},
 		Projection:    deye.ProjectionConfig{WindowS: 300},
-		Location:      deye.LocationConfig{Latitude: 48.14, Longitude: 11.58},
+		Location:      deye.LocationConfig{Latitude: demoLatitude, Longitude: 11.58},
 		PollIntervalS: 3,
 		MaxOutputW:    6000,
 		Tesla: deye.TeslaConfig{
@@ -196,6 +198,15 @@ func (d *demoSim) hour(now time.Time) float64 {
 // real hour.
 func (d *demoSim) SunClock() (now, sunrise, sunset float64) {
 	return d.hour(time.Now()), demoSunrise, demoSunset
+}
+
+// SunPosition implements sunClock.
+func (d *demoSim) SunPosition() (azimuth, elevation float64) {
+	return demoSunAt(d.hour(time.Now()))
+}
+
+func demoSunAt(h float64) (azimuth, elevation float64) {
+	return deye.SunDirection(demoLatitude, demoDeclination, 15*(h-(demoSunrise+demoSunset)/2))
 }
 
 func (d *demoSim) dayIndex(now time.Time) int {
