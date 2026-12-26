@@ -603,8 +603,8 @@ function measure() {
     size.storyRight = Math.max(size.storyRight, story.offsetLeft + el.offsetLeft + el.offsetWidth);
     size.storyBottom = Math.max(size.storyBottom, story.offsetTop + el.offsetTop + el.offsetHeight);
   }
-  // On a phone the headline spans the stage, so a taller one pushes the model down.
-  if (w < 700) size.top = Math.max(size.top, Math.min(size.storyBottom, h * .5));
+  // On a phone or tablet the headline stands above the house, so a taller one pushes the model down.
+  if (w <= 1020) size.top = Math.max(size.top, Math.min(size.storyBottom, h * .5));
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, quality));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;

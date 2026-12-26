@@ -129,6 +129,10 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .limit-track { width: 168px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 16%, transparent); overflow: hidden; }
 .limit-fill { height: 100%; width: 0; border-radius: 4px; background: var(--ink); transition: width .8s cubic-bezier(.3, 0, .2, 1); }
 .limit[data-level="warn"] .limit-fill { background: var(--solar); }
+/* Solar, both roofs in one bar: west on the left, east on the right, as on the model. */
+.sun { margin-top: 5px; }
+.sun .limit-track { display: flex; gap: 2px; }
+.sun .limit-fill { background: var(--solar); }
 .limit[data-level="high"] .limit-fill { background: var(--bad); }
 .story h1, .limit { transition: opacity .25s, visibility .25s; }
 .stage.close .story h1, .stage.close .limit { opacity: 0; visibility: hidden; }

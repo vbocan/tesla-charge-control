@@ -40,6 +40,8 @@ const RO = {
   "of": "din",
   "in use": "folosiți",
   ", near the limit": ", aproape de limită",
+  "Both roofs together, against the rated output of all the panels. The left part of the bar is the west roof, the right part the east roof.": "Ambele laturi ale acoperișului împreună, față de puterea nominală a tuturor panourilor. Partea stângă a barei este acoperișul de vest, cea dreaptă acoperișul de est.",
+  "solar": "solari",
   "West roof": "Acoperiș vest",
   "East roof": "Acoperiș est",
   "Solar": "Solar",

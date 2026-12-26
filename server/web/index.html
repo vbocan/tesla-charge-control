@@ -59,6 +59,10 @@
           <div class="limit-track"><div class="limit-fill" id="limitFill"></div></div>
           <p><b id="loadNow">-- kW</b> of <span id="loadMax">--</span> in use<span id="limitNote"></span></p>
         </div>
+        <div class="limit sun" id="sunMeter" title="Both roofs together, against the rated output of all the panels. The left part of the bar is the west roof, the right part the east roof.">
+          <div class="limit-track"><div class="limit-fill" id="sunWest"></div><div class="limit-fill" id="sunEast"></div></div>
+          <p><b id="sunNow">-- kW</b> of <span id="sunMax">--</span> solar</p>
+        </div>
         <!-- Shown while car charging is paused: grid outage, grid restoring, or no inverter data -->
         <div id="teslaPauseBanner" class="pause" role="status" style="display:none"></div>
       </div>

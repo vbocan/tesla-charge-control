@@ -185,6 +185,13 @@ function updateFlows(d, t) {
   const meter = $('limitMeter');
   if (meter) meter.setAttribute('data-level', level);
 
+  // Both roofs together, against the rated output of all the panels.
+  const pvMax = CONFIG.pvPerStringW * 2, roofs = roofSides(d);
+  setText('sunNow', fmtKW(d.total_pv));
+  setText('sunMax', num(pvMax / 1000, 1) + ' kW');
+  setWidth('sunWest', roofs.west.w / pvMax * 100);
+  setWidth('sunEast', roofs.east.w / pvMax * 100);
+
   setText('flowNote', headline(d, car, t));
 
   const kw = w => w / 1000;
