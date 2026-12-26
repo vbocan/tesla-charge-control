@@ -392,13 +392,15 @@ function stringRun(side, invX, wallY) {
 
 const F = {
   // Each string's cable runs along the foot of its panels, over the front edge of
-  // the roof and down the front wall to the inverter.
-  east: flow('solar', conduit(stringRun(eastRoof, -2.9, 2.96))),
-  west: flow('solar', conduit(stringRun(westRoof, -3.1, 2.96))),
+  // the roof and down the front wall to the inverter. On the inverter's top the
+  // cables stand in the order they part, so that none crosses another: west, home
+  // (up to the attic window, above all the others), east, grid; the car leaves by the side.
+  east: flow('solar', conduit(stringRun(eastRoof, -2.92, 2.96))),
+  west: flow('solar', conduit(stringRun(westRoof, -3.22, 2.96))),
   batt: flow('battery', conduit([V(-3.0, 1.28, .95), V(-3.0, .72, .95), V(-3.8, .72, 1.05)])),
   grid: flow('grid', smooth([V(POLE.x, 5.75, POLE.z), V(5.7, 4.55, -3.9), V(4.95, 3.6, -2.2), V(4.47, 3.0, -.9)])),
-  gridWall: flow('grid', conduit([V(4.47, 3.0, -.9), V(4.47, 2.74, -.9), V(4.09, 2.74, -.9), V(4.09, 2.74, .89), V(-2.78, 2.74, .89), V(-2.78, 2.0, .93)])),
-  home: flow('home', conduit([V(-2.72, 1.86, .95), V(-2.5, 1.86, .89), V(-2.5, 2.38, .89), V(-.98, 2.38, .89), V(-.98, 2.2, .89)], .08)),
+  gridWall: flow('grid', conduit([V(4.47, 3.0, -.9), V(4.47, 2.74, -.9), V(4.09, 2.74, -.9), V(4.09, 2.74, .89), V(-2.77, 2.74, .89), V(-2.77, 2.0, .93)])),
+  home: flow('home', conduit([V(-3.07, 2.0, .93), V(-3.07, 3.2, .89), V(HX, 3.2, .89), V(HX, 3.45, .89)])),
   car: flow('car', conduit([V(-2.72, 1.62, .95), V(-2.36, 1.62, .89), V(-2.36, 2.56, .89), V(TWC.x, 2.56, .89), V(TWC.x, 1.64, .92)]), teslaParts),
   cable: flow('car', smooth([V(TWC.x, 1.14, .96), V(3.32, .62, 1.12), V(3.6, .13, 1.6), V(4.5, .11, 2.5), V(4.92, .11, 3.7), V(4.86, .16, 4.95), V(4.45, .5, 5.32), V(3.98, .9, 5.2), PORT]), teslaParts),
 };
