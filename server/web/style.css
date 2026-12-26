@@ -121,6 +121,9 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .leaders { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .leaders path { stroke: var(--ink); stroke-width: 1; opacity: .55; }
 .leaders circle { fill: var(--ink); stroke: none; opacity: .8; }
+/* The total's two lines cross the dark roof, so they carry the solar colour. */
+.leaders path[data-of="solar"] { stroke: var(--solar); stroke-width: 2.5; stroke-linecap: round; opacity: 1; }
+.leaders circle[data-of="solar"] { fill: var(--solar); stroke: #fff; stroke-width: 1.5; r: 4.5px; opacity: 1; }
 
 .story { position: absolute; left: 28px; top: 78px; width: min(620px, calc(100% - var(--pad-right) - 56px)); pointer-events: none; }
 .story > * { pointer-events: auto; }
@@ -129,10 +132,6 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .limit-track { width: 168px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 16%, transparent); overflow: hidden; }
 .limit-fill { height: 100%; width: 0; border-radius: 4px; background: var(--ink); transition: width .8s cubic-bezier(.3, 0, .2, 1); }
 .limit[data-level="warn"] .limit-fill { background: var(--solar); }
-/* Solar, both roofs in one bar: west on the left, east on the right, as on the model. */
-.sun { margin-top: 5px; }
-.sun .limit-track { display: flex; gap: 2px; }
-.sun .limit-fill { background: var(--solar); }
 .limit[data-level="high"] .limit-fill { background: var(--bad); }
 .story h1, .limit { transition: opacity .25s, visibility .25s; }
 .stage.close .story h1, .stage.close .limit { opacity: 0; visibility: hidden; }
@@ -144,7 +143,7 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
   position: absolute;
   left: 0; top: 0;
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto 1fr;
   justify-content: start;
   align-items: baseline;
   gap: 0 8px;
@@ -165,7 +164,7 @@ body:has(.stage.close) .top { background: color-mix(in srgb, var(--sheet) 82%, t
 .tag b { grid-column: 1 / -1; order: 2; font-size: 1.28rem; font-stretch: 112%; letter-spacing: -.01em; }
 .tag-name { font-weight: 600; font-size: .87rem; }
 .tag-sub { font-size: .87rem; color: var(--soft); }
-.tag[data-part="east"], .tag[data-part="west"], .key-solar { --c: var(--solar); }
+.tag[data-part="solar"], .tag[data-part="east"], .tag[data-part="west"], .key-solar { --c: var(--solar); }
 .tag[data-part="battery"], .key-batt { --c: var(--batt); }
 .tag[data-part="grid"], .key-grid { --c: var(--grid); }
 .tag[data-part="home"], .key-home { --c: var(--home); }

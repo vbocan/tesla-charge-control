@@ -157,6 +157,7 @@ function updateFlows(d, t) {
   const car = carDraw(t);
   const load = splitLoad(d, car);
 
+  setText('pfSolar', fmtKW(d.total_pv));
   for (const [side, s] of Object.entries(roofSides(d))) {
     const id = side === 'east' ? 'pfEast' : 'pfWest';
     setText(id, fmtKW(s.w));
@@ -184,13 +185,6 @@ function updateFlows(d, t) {
   setWidth('limitFill', frac * 100);
   const meter = $('limitMeter');
   if (meter) meter.setAttribute('data-level', level);
-
-  // Both roofs together, against the rated output of all the panels.
-  const pvMax = CONFIG.pvPerStringW * 2, roofs = roofSides(d);
-  setText('sunNow', fmtKW(d.total_pv));
-  setText('sunMax', num(pvMax / 1000, 1) + ' kW');
-  setWidth('sunWest', roofs.west.w / pvMax * 100);
-  setWidth('sunEast', roofs.east.w / pvMax * 100);
 
   setText('flowNote', headline(d, car, t));
 

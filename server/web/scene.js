@@ -560,6 +560,7 @@ function update(s) {
 // From the front and a little above, where both sides of the roof show.
 const HOME_VIEW = { az: -.26, el: .5, zoom: 1, target: V(-.1, 1.75, .3) };
 const VIEWS = {
+  solar: { az: -.12, el: .95, zoom: 1.6, target: V(HX, 4.0, -2.1) },
   east: { az: .85, el: .72, zoom: 1.8, target: V(1.6, 4.0, -1.8) },
   west: { az: -.85, el: .72, zoom: 1.8, target: V(-2.6, 4.0, -1.8) },
   battery: { az: -.3, el: .2, zoom: 3.3, target: V(-3.5, 1.35, 1) },
@@ -597,7 +598,7 @@ function measure() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const cs = getComputedStyle(stage), px = n => parseFloat(cs.getPropertyValue(n)) || 0;
-  size = { w, h, left: px('--pad-left'), right: px('--pad-right'), top: px('--pad-top'), bottom: px('--pad-bottom'), air: w < 700 ? 74 : 0, storyRight: 0, storyBottom: 0 };
+  size = { w, h, left: px('--pad-left'), right: px('--pad-right'), top: px('--pad-top'), bottom: px('--pad-bottom'), air: w < 700 ? 74 : 30, storyRight: 0, storyBottom: 0 };
   for (const el of story.children) {
     if (!el.offsetWidth) continue;
     size.storyRight = Math.max(size.storyRight, story.offsetLeft + el.offsetLeft + el.offsetWidth);
@@ -612,7 +613,7 @@ function measure() {
 }
 
 function placeCamera() {
-  // On a phone the labels stand in two rows above the roof; air is their room.
+  // The labels stand above the roof, on a phone in two rows; air is their room.
   const { w, h, left, right, bottom } = size, top = size.top + size.air;
   const availW = Math.max(120, w - left - right), availH = Math.max(120, h - top - bottom);
   const tan = Math.tan(camera.fov * Math.PI / 360);
@@ -713,20 +714,28 @@ function pick(e) {
 // === Labels: HTML, tied to the model by a thin leader line ===
 
 const ANCHORS = {
+  // The total hangs over the ridge, with a line down to the panels on either side.
+  solar: { at: V(HX, RIDGE + .2, -2.2), ends: [westRoof, eastRoof].map(side => onRoof(side, -2.2, .28, FIELD + .45)), dx: 0, dy: -92, phoneDy: -160 },
   east: { at: onRoof(eastRoof, -2.2, .28, FIELD + 1.6), dx: 56, dy: -96 },
   west: { at: onRoof(westRoof, -2.2, .28, FIELD + 1.6), dx: -60, dy: -96 },
   battery: { at: V(-4.4, 1.65, 1.1), dx: -128, dy: 46 },
   grid: { at: V(POLE.x, 6.3, POLE.z), dx: 30, dy: -54 },
-  home: { at: CHIMNEY, dx: 0, dy: -56 },
+  home: { at: V(3.85, 2.2, .85), dx: 126, dy: -22 },
   car: { at: V(2.3, .6, 4.95), dx: 34, dy: 86 },
 };
 const labels = [...labelLayer.querySelectorAll('[data-part]')].map(el => {
-  const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dot.setAttribute('r', '3');
-  leaderLayer.append(line, dot);
+  // One line and dot for each point the label belongs to.
+  const { at, ends = [at] } = ANCHORS[el.dataset.part];
+  const leaders = ends.map(to => {
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('r', '3');
+    line.dataset.of = dot.dataset.of = el.dataset.part;
+    leaderLayer.append(line, dot);
+    return { to, line, dot };
+  });
   el.addEventListener('click', () => focused === el.dataset.part ? goTo(HOME_VIEW, null) : goTo(VIEWS[el.dataset.part], el.dataset.part));
-  return { el, line, dot, part: el.dataset.part, x: null, y: null, w: 0, h: 0 };
+  return { el, leaders, part: el.dataset.part, x: null, y: null, w: 0, h: 0 };
 });
 const labelSizes = new ResizeObserver(() => labels.forEach(l => { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }));
 labels.forEach(l => labelSizes.observe(l.el));
@@ -744,17 +753,17 @@ function placeLabels(dt) {
     const off = l.ax < left - 30 || l.ax > w - right + 30 || l.ay < 30 || l.ay > h - (close ? 60 : 6);
     const show = l.w > 0 && !off && tmp.z < 1;
     l.el.classList.toggle('away', !show);
-    l.line.style.opacity = l.dot.style.opacity = show ? '' : 0;
+    for (const e of l.leaders) e.line.style.opacity = e.dot.style.opacity = show ? '' : 0;
     if (!show) { l.x = null; continue; }
     // The roof labels stand outward, also seen from behind, and clear of the panels close up.
     const roof = l.part === 'east' || l.part === 'west';
-    const dx = roof ? a.dx * Math.cos(cam.az) : a.dx, dy = roof && focused === l.part ? -205 : a.dy;
+    const dx = roof ? a.dx * Math.cos(cam.az) : a.dx, dy = roof && focused === l.part ? -205 : w < 700 && !close && a.phoneDy || a.dy;
     l.tx = clamp(l.ax + dx * k, left + 10 + l.w / 2, w - right - 10 - l.w / 2);
     l.ty = clamp(l.ay + dy * k, (close ? 72 : top) + l.h / 2, h - Math.max(8, bottom) - l.h / 2);
     shown.push(l);
   }
   // Push overlapping labels apart along the shorter way.
-  for (let pass = 0; pass < 6; pass++) {
+  for (let pass = 0; pass < 16; pass++) {
     for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) {
       const p = shown[i], q = shown[j];
       const ox = (p.w + q.w) / 2 + 8 - Math.abs(p.tx - q.tx), oy = (p.h + q.h) / 2 + 8 - Math.abs(p.ty - q.ty);
@@ -774,12 +783,16 @@ function placeLabels(dt) {
     l.x = l.x === null ? l.tx : mix(l.x, l.tx, ease);
     l.y = l.y === null || l.y === undefined ? l.ty : mix(l.y, l.ty, ease);
     l.el.style.transform = `translate(${(l.x - l.w / 2).toFixed(1)}px, ${(l.y - l.h / 2).toFixed(1)}px)`;
-    const inside = Math.abs(l.ax - l.x) < l.w / 2 && Math.abs(l.ay - l.y) < l.h / 2;
-    // From the nearest point of the label's edge to the anchor.
-    const ex = clamp(l.ax, l.x - l.w / 2 + 14, l.x + l.w / 2 - 14), ey = l.ay > l.y ? l.y + l.h / 2 : l.y - l.h / 2;
-    l.line.setAttribute('d', inside ? '' : `M${ex.toFixed(1)} ${ey.toFixed(1)}L${l.ax.toFixed(1)} ${l.ay.toFixed(1)}`);
-    l.dot.setAttribute('cx', l.ax.toFixed(1)); l.dot.setAttribute('cy', l.ay.toFixed(1));
-    l.dot.style.opacity = inside ? 0 : '';
+    for (const { to, line, dot } of l.leaders) {
+      tmp.copy(to).project(camera);
+      const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h;
+      const inside = Math.abs(x - l.x) < l.w / 2 && Math.abs(y - l.y) < l.h / 2;
+      // From the nearest point of the label's edge to the anchor.
+      const ex = clamp(x, l.x - l.w / 2 + 14, l.x + l.w / 2 - 14), ey = y > l.y ? l.y + l.h / 2 : l.y - l.h / 2;
+      line.setAttribute('d', inside ? '' : `M${ex.toFixed(1)} ${ey.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`);
+      dot.setAttribute('cx', x.toFixed(1)); dot.setAttribute('cy', y.toFixed(1));
+      dot.style.opacity = inside ? 0 : '';
+    }
   }
 }
 
