@@ -444,6 +444,29 @@ function initSky() {
 
 // --- 3D scene ---
 
+// What both roofs would make under a clear sky with the sun where it is now, in
+// watts: the direct beam, weakened by the air it crosses, on each roof's slope,
+// plus some light from the sky itself. Even the best summer day stays a little below
+// the inverter's maximum output, so a share of that is the ceiling. azimuth and elevation are in degrees.
+const BEST_DAY = 0.92;
+function clearSkyWatts(azimuth, elevation) {
+  const rad = Math.PI / 180, pitch = 28 * rad, el = Math.max(0, elevation);
+  const up = Math.sin(el * rad), east = Math.sin(azimuth * rad) * Math.cos(el * rad);
+  const airMass = 1 / (up + 0.50572 * Math.pow(el + 6.07995, -1.6364));
+  const beam = 1353 * Math.pow(0.7, Math.pow(airMass, 0.678));       // W/m2
+  const side = s => beam * (Math.max(0, up * Math.cos(pitch) + s * east * Math.sin(pitch)) + 0.1);
+  return Math.min(BEST_DAY * LOAD_MAX, CONFIG.pvPerStringW / 1000 * (side(1) + side(-1)));
+}
+
+// How sunny it is, 0 to 1: production against a clear sky. It holds its last value
+// when production says nothing about the sky: at night, and in a grid outage, when
+// the inverter throttles the panels.
+let sunshine = 1;
+function measureSunshine(d, sun, outage) {
+  if (sun.is_daytime && !outage) sunshine = Math.min(1, d.total_pv / Math.max(150, clearSkyWatts(sun.azimuth, sun.elevation)));
+  return sunshine;
+}
+
 function feedScene() {
   const scene = window.EnergyScene;
   if (!scene || !lastPayload) return;
@@ -451,14 +474,9 @@ function feedScene() {
   const t = CONFIG.teslaEnabled && lastPayload.tesla && lastPayload.tesla.enabled ? lastPayload.tesla : null;
   const car = carDraw(t), load = splitLoad(d, car), clock = sunClock(lastPayload.sun), sides = roofSides(d);
 
-  // How bright the sun looks: production against a clear sky at this hour.
-  let cloud = 1;
-  if (skyMode === 'auto' && clock.h > clock.rise && clock.h < clock.set) {
-    const clear = CONFIG.pvPerStringW * 2 * 0.55 * Math.sin(Math.PI * (clock.h - clock.rise) / (clock.set - clock.rise));
-    cloud = Math.min(1, d.total_pv / Math.max(200, clear));
-  }
+  const measured = measureSunshine(d, lastPayload.sun, gridDown(t));
   scene.update({
-    clock, cloud,
+    clock, cloud: skyMode === 'auto' ? measured : 1,
     east: sides.east.w, west: sides.west.w, pvMax: CONFIG.pvPerStringW, limit: LOAD_MAX,
     batt: d.batt_power, soc: d.batt_soc, grid: d.grid_power, gridDown: gridDown(t),
     home: load.home, car: car.charging ? car.watts : 0,

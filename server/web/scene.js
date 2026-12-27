@@ -477,6 +477,8 @@ function sunDirection(az, el) {
 
 let lightKey = '';
 let darkUI = false;
+let shadowGoal = 1;
+// cloud is how sunny it is: 1 under a clear sky, towards 0 when overcast.
 // Without a position (the switch held at day), the sun stands at mid-morning.
 function setLight(clock, cloud) {
   const { h, rise, set, az = 138, el = 42 } = clock;
@@ -484,6 +486,8 @@ function setLight(clock, cloud) {
   const t = (h - rise) / day;
   // Below the horizon the same curve runs on, so dusk fades into night.
   const e = t >= 0 && t <= 1 ? Math.sin(Math.PI * t) : -Math.min(1, (t < 0 ? -t : t - 1) * day / 3);
+  // Shadows are as strong as the sunshine; the moon's don't depend on it.
+  shadowGoal = e < -.04 ? 1 : cloud;
   const key = e.toFixed(2) + '|' + cloud.toFixed(1) + '|' + az.toFixed(0) + '|' + el.toFixed(0);
   if (key === lightKey) return;
   lightKey = key;
@@ -851,6 +855,7 @@ function frame(now) {
     f.halo.uRadius.value = r + .05 + .12 * Math.sqrt(p);
     if (!still) f.shared.uPhase.value += f.shared.uDir.value * dt * Math.max(SPEED_MAX * p, SPEED_MIN * f.on);
   }
+  sun.shadow.intensity = mix(sun.shadow.intensity, shadowGoal, soft);
   const u = socBar.uniforms;
   u.uSoc.value = mix(u.uSoc.value, socGoal, soft);
   if (still) u.uDir.value = 0; else u.uTime.value = time;
