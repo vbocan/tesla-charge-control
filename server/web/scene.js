@@ -819,12 +819,12 @@ function placeLabels(dt) {
 
 // === Loop: runs only while the scene can be seen ===
 
-let quality = 2, slow = 0, visible = true, running = false, last = 0, time = 0;
+let quality = 2, slow = 0, visible = true, running = false, queued = 0, last = 0, time = 0;
 
 function frame(now) {
-  if (!running) return;
-  requestAnimationFrame(frame);
-  const dt = Math.min(.1, (now - last) / 1000 || .016);
+  queued = requestAnimationFrame(frame);
+  // The first frame's time can be a little before the moment the loop was started.
+  const dt = clamp((now - last) / 1000, 0, .1);
   last = now;
   time += dt;
 
@@ -874,8 +874,12 @@ function frame(now) {
 }
 function setRunning() {
   const go = visible && !document.hidden;
-  if (go && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); }
+  if (go === running) return;
   running = go;
+  // A hidden tab gets no frames, so the next one stays queued: cancel it, or
+  // showing the page would start a second loop that moves everything once more.
+  if (go) { last = performance.now(); queued = requestAnimationFrame(frame); }
+  else cancelAnimationFrame(queued);
 }
 new IntersectionObserver(es => { visible = es[es.length - 1].isIntersecting; setRunning(); }).observe(canvas);
 document.addEventListener('visibilitychange', setRunning);
